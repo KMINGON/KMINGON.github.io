@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="430" viewBox="0 0 960 430" role="img" aria-labelledby="title desc">
+<title id="title">같은 자산에 연결한 취약점 원장과 탐지</title><desc id="desc">취약점 원장과 탐지·대응이 같은 자산을 가리키고, 탐지에서 원장으로는 관찰된 공격 시도가, 원장에서 탐지로는 먼저 살필 진입 API가 전달된다.</desc>
+<rect width="960" height="430" fill="#ffffff"/>
+<g font-family="Malgun Gothic, Noto Sans KR, sans-serif">
+<text x="40" y="44" text-anchor="start" font-size="25" fill="#243347" font-weight="700">같은 자산에 연결한 취약점 원장과 탐지</text>
+<rect x="40" y="90" width="250" height="125" rx="8" fill="#fff5e9" stroke="#aa753c" stroke-width="1.6"/>
+<text x="165" y="130" text-anchor="middle" font-size="20" fill="#384454" font-weight="700">취약점 원장</text>
+<text x="165" y="160" text-anchor="middle" font-size="17" fill="#384454" font-weight="400">TSVE-2026-0127 · P1</text>
+<text x="165" y="188" text-anchor="middle" font-size="17" fill="#384454" font-weight="400">쿠폰 다운로드 API IDOR</text>
+<rect x="355" y="90" width="250" height="125" rx="8" fill="#edf4fb" stroke="#416b96" stroke-width="1.6"/>
+<text x="480" y="130" text-anchor="middle" font-size="20" fill="#384454" font-weight="700">자산</text>
+<text x="480" y="160" text-anchor="middle" font-size="17" fill="#384454" font-weight="400">coupon.example.com</text>
+<text x="480" y="188" text-anchor="middle" font-size="15" fill="#384454" font-weight="400">/coupons/{couponId}/download</text>
+<rect x="670" y="90" width="250" height="125" rx="8" fill="#eef6f1" stroke="#49785c" stroke-width="1.6"/>
+<text x="795" y="130" text-anchor="middle" font-size="20" fill="#384454" font-weight="700">탐지 · 대응 (XDR)</text>
+<text x="795" y="160" text-anchor="middle" font-size="17" fill="#384454" font-weight="400">엔드포인트 · 네트워크</text>
+<text x="795" y="188" text-anchor="middle" font-size="17" fill="#384454" font-weight="400">클라우드 · 계정의 경보</text>
+<path d="M290 152 L344 152" fill="none" stroke="#657183" stroke-width="1.8"/>
+<polygon points="355,152 344,147.5 344,156.5" fill="#657183"/>
+<path d="M670 152 L616 152" fill="none" stroke="#657183" stroke-width="1.8"/>
+<polygon points="605,152 616,147.5 616,156.5" fill="#657183"/>
+<text x="322.5" y="240" text-anchor="middle" font-size="15" fill="#657183" font-weight="400">취약점의 위치</text>
+<text x="637.5" y="240" text-anchor="middle" font-size="15" fill="#657183" font-weight="400">경보의 위치</text>
+<path d="M760 215 L760 305 L200 305 L200 226" fill="none" stroke="#49785c" stroke-width="1.8"/>
+<polygon points="200,215 195.5,226 204.5,226" fill="#49785c"/>
+<text x="480" y="294" text-anchor="middle" font-size="16" fill="#384454" font-weight="400">탐지 → 원장 · 공격 시도가 관찰된 취약점의 위험 점수를 올린다</text>
+<path d="M120 215 L120 385 L840 385 L840 226" fill="none" stroke="#aa753c" stroke-width="1.8"/>
+<polygon points="840,215 835.5,226 844.5,226" fill="#aa753c"/>
+<text x="480" y="374" text-anchor="middle" font-size="16" fill="#384454" font-weight="400">원장 → 탐지 · 조치 전 취약점의 진입 API로 오는 요청을 먼저 살핀다</text>
+</g>
+</svg>
