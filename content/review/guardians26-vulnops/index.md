@@ -1,7 +1,7 @@
 +++
 date = '2026-11-08T15:30:00+09:00'
 draft = false
-title = '[Review] 찾은 취약점은 어디로 가는가: 토스증권의 VulnOps와 취약점 원장'
+title = '[Review] 토스증권 VulnOps 취약점 관리 체계 분석 (GUARDIANS 26)'
 summary = "토스 GUARDIANS 26의 「AI에게 일을 Toss! (feat. VulnOps)」 발표를 따라, 여러 과제에서 나온 취약점이 하나의 원장에 모여 판정·우선순위·조치 확인까지 이어지는 구조를 정리"
 toc = true
 tags = ["Vulnerability Management", "VulnOps", "ASM", "AI", "XDR", "GUARDIANS 26"]
