@@ -1,6 +1,6 @@
 # 블로그 방문 통계 운영
 
-코드 갱신일: 2026-12-15. 대상: `KMINGON.github.io` main, `https://blog.mingon.dev/`.
+코드 갱신일·마지막 운영 확인일: 2026-12-15. 대상: `KMINGON.github.io` main, `https://blog.mingon.dev/`.
 
 ## 현재 구성
 
@@ -49,6 +49,13 @@ BLOG_PLAYWRIGHT_MODULE=file:///tmp/blog-analytics-test/node_modules/playwright/i
 ```
 
 배포 후 운영 확인은 실제 조회로 집계되므로 최소한으로 한다. HTML은 `curl`로 로더 개수만 세고, 브라우저 확인은 홈 1회로 `beacon.min.js` 200, `POST /cdn-cgi/rum` 204, Google 도메인 요청 0건, 쿠키 0개를 본다.
+
+## 운영 배포 (2026-12-15)
+
+구현 커밋 `a533f49`, [배포 실행 49445406190](https://github.com/KMINGON/KMINGON.github.io/actions/runs/49445406190) build·deploy 성공(CI 분석 검사 통과).
+
+- 운영 사이트맵 337페이지(`/privacy/` 빠짐)를 `curl`로 받아 모두 200, 로더 1개, Google 분석·동의 UI 참조 0개를 확인했다. `/privacy/`와 없는 주소는 404, 404 페이지에는 로더가 없다.
+- 격리된 브라우저 컨텍스트에서 홈을 1회 조회했다: `beacon.min.js` 200, `POST https://cloudflareinsights.com/cdn-cgi/rum` 204(siteToken `ba6343df…`), Google 도메인 요청 0건, 쿠키 0개(rum 응답에 Set-Cookie 없음), `dataLayer` 없음, 동의·통계 고지 UI 없음, 푸터는 저작권 표기만 남음. 이 조회 1건은 Cloudflare 통계에 집계된다.
 
 ## CSP
 
