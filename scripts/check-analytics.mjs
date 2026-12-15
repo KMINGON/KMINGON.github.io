@@ -1,139 +1,78 @@
-// Run after `bash scripts/run.sh hugo --minify`: bash scripts/run.sh node scripts/check-analytics.mjs public
+// Run after Hugo: bash scripts/run.sh node scripts/check-analytics.mjs public [--excluded]
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const source = fs.readFileSync('assets/js/analytics.js', 'utf8');
-const consentKey = 'blog.analytics-consent.v1';
-function browser({ saved = null, hostname = 'blog.mingon.dev', protocol = 'https:', blocked = false } = {}) {
-  const handlers = {};
-  const button = value => ({ hidden: true, dataset: { analyticsChoice: value }, addEventListener: (_, fn) => { handlers[value] = fn; } });
-  const settings = button('settings');
-  const buttons = [button('granted'), button('denied')];
-  const banner = { hidden: true };
-  const scripts = [], cookies = [], values = new Map([[consentKey, saved]]);
-  let reloads = 0;
-  const window = { addEventListener: (name, fn) => { handlers[name] = fn; } };
-  const document = {
-    referrer: 'https://example.org/private/path?q=PRIVATE_SENTINEL#secret',
-    getElementById: id => id === 'blog-analytics' ? { dataset: {
-      container: 'GTM-KLNKCLLG', measurement: 'G-GGY59YGHKJ',
-      pageUrl: 'https://blog.mingon.dev/analysis/example/', pageTitle: 'Example'
-    } } : id === 'analytics-consent' ? banner : { focus() {} },
-    querySelectorAll: selector => selector === '[data-analytics-settings]' ? [settings] : buttons,
-    createElement: () => ({}), head: { appendChild: script => scripts.push(script) },
-    set cookie(value) { cookies.push(value); }
-  };
-  const localStorage = {
-    getItem(key) { if (blocked) throw Error('blocked'); return values.get(key); },
-    setItem(key, value) { if (blocked) throw Error('blocked'); values.set(key, value); }
-  };
-  vm.runInNewContext(source, { window, document, localStorage, URL, Date,
-    location: { hostname, protocol, origin: `${protocol}//${hostname}`, search: '?q=PRIVATE_SENTINEL', hash: '#PRIVATE_SENTINEL', reload: () => { reloads++; } }
-  });
-  return { handlers, window, scripts, banner, settings, values, cookies, get reloads() { return reloads; } };
-}
-const saved = value => JSON.stringify({ value, expires: Date.now() + 60000 });
-for (const initial of [null, saved('denied'), '{bad json', JSON.stringify({ value: 'granted', expires: 1 })]) {
-  const page = browser({ saved: initial });
-  assert.equal(page.scripts.length, 0, 'No container before valid consent');
-  assert.equal(page.window.dataLayer, undefined, 'No pre-consent events');
-}
-const page = browser();
-assert.equal(page.banner.hidden, false);
-page.handlers.denied();
-assert.equal(page.scripts.length, 0);
-page.handlers.settings();
-assert.equal(page.banner.hidden, false);
-page.handlers.granted();
-page.handlers.granted();
-assert.equal(page.scripts.length, 1, 'Container loads once per document');
-assert.equal(page.scripts[0].src, 'https://www.googletagmanager.com/gtm.js?id=GTM-KLNKCLLG');
-const data = page.window.dataLayer;
-assert.equal(data[0][0], 'consent');
-assert.equal(data[0][2].analytics_storage, 'granted');
-assert.equal(data[0][2].ad_user_data, 'denied');
-assert.equal(data.filter(x => x.event === 'blog_analytics_ready').length, 1);
-assert.equal(data.find(x => x.blog_page_location).blog_page_referrer, 'https://example.org');
-assert.ok(!JSON.stringify(data).includes('PRIVATE_SENTINEL'));
-page.handlers.denied();
-assert.equal(page.window['ga-disable-G-GGY59YGHKJ'], true);
-assert.equal(page.reloads, 1, 'Revocation unloads third-party code');
-assert.ok(!page.cookies.some(x => x.startsWith('_ga=') && x.includes('Domain=.mingon.dev')));
-const otherTab = browser({ saved: saved('granted') });
-otherTab.values.set(consentKey, saved('denied'));
-otherTab.handlers.storage({ key: consentKey });
-assert.equal(otherTab.reloads, 1);
-assert.equal(browser({ saved: saved('granted') }).scripts.length, 1);
-assert.equal(browser({ saved: saved('granted'), hostname: 'localhost' }).scripts.length, 0);
-assert.equal(browser({ saved: saved('granted'), hostname: 'toy.mingon.dev' }).scripts.length, 0);
-assert.equal(browser({ saved: saved('granted'), hostname: 'kmingon.github.io' }).scripts.length, 0);
-assert.equal(browser({ saved: saved('granted'), hostname: 'preview.mingon.dev' }).scripts.length, 0);
-assert.equal(browser({ saved: saved('granted'), hostname: 'blog.mingon.dev:1313' }).scripts.length, 0);
-assert.equal(browser({ saved: saved('granted'), protocol: 'http:' }).scripts.length, 0);
-const unavailable = browser({ blocked: true });
-unavailable.handlers.granted();
-assert.equal(unavailable.scripts.length, 1);
-
-// Stub DOM/storage only: no vendor script is executed and no analytics traffic is sent.
-const cfSource = fs.readFileSync('assets/js/cloudflare-analytics.js', 'utf8');
+const source = fs.readFileSync('assets/js/cloudflare-analytics.js', 'utf8');
 const cfToken = 'ba6343dfd33a4e5998a37308989dd022';
-const cfKey = 'blog.basic-analytics-disabled.v1';
-function cloudflare({ disabled = null, origin = 'https://blog.mingon.dev', blocked = false, existing = false, token = cfToken } = {}) {
-  const scripts = [], values = new Map([[cfKey, disabled]]);
+const beacon = 'https://static.cloudflareinsights.com/beacon.min.js';
+
+// The stub has no browser storage. Also catch guarded reads and silent cookie writes.
+assert.doesNotMatch(source, /\blocalStorage\b|\bdocument\s*\.\s*cookie\b/);
+function cloudflare({ origin = 'https://blog.mingon.dev', existing = false, token = cfToken } = {}) {
+  const scripts = [];
   const config = { dataset: { token } };
   const context = vm.createContext({
+    location: { origin },
     document: {
       getElementById: id => id === 'blog-cloudflare' ? config : null,
       querySelector: () => existing || scripts.length ? {} : null,
-      createElement: () => ({ dataset: {} }), head: { appendChild: script => scripts.push(script) }
-    },
-    location: { origin },
-    localStorage: {
-      getItem(key) { if (blocked) throw Error('blocked'); return values.get(key); },
-      setItem() { throw Error('Cloudflare must not write browser storage'); }
+      createElement: tag => {
+        assert.equal(tag, 'script');
+        return { dataset: {} };
+      },
+      head: { appendChild: script => scripts.push(script) }
     }
   });
-  const run = () => vm.runInContext(cfSource, context);
+  const run = () => vm.runInContext(source, context);
   run();
-  return { scripts, values, run };
+  return { scripts, run };
 }
-const basic = cloudflare();
-basic.run();
-assert.equal(basic.scripts.length, 1, 'Cloudflare loads once, outside GTM');
-assert.equal(basic.scripts[0].type, 'module');
-assert.equal(basic.scripts[0].src, 'https://static.cloudflareinsights.com/beacon.min.js');
-assert.deepEqual(JSON.parse(basic.scripts[0].dataset.cfBeacon), { token: cfToken });
-const optedOut = cloudflare({ disabled: '1' });
-assert.equal(optedOut.scripts.length, 1, 'Legacy Cloudflare opt-out no longer prevents collection');
-assert.equal(optedOut.values.get(cfKey), '1', 'Cloudflare does not modify saved choices');
-assert.equal(cloudflare({ disabled: '0' }).scripts.length, 1);
-for (const origin of ['http://blog.mingon.dev', 'https://blog.mingon.dev:1313', 'http://localhost:1313', 'https://preview.mingon.dev', 'https://kmingon.github.io', 'https://toy.mingon.dev']) {
+
+const page = cloudflare();
+assert.equal(page.scripts.length, 1, 'Load the beacon on the first run');
+assert.equal(page.scripts[0].type, 'module');
+assert.equal(page.scripts[0].src, beacon);
+assert.deepEqual(JSON.parse(page.scripts[0].dataset.cfBeacon), { token: cfToken });
+page.run();
+assert.equal(page.scripts.length, 1, 'Load the beacon only once per document');
+for (const origin of [
+  'http://blog.mingon.dev', 'https://blog.mingon.dev:1313', 'http://localhost:1313',
+  'https://preview.mingon.dev', 'https://kmingon.github.io', 'https://toy.mingon.dev'
+]) {
   assert.equal(cloudflare({ origin }).scripts.length, 0, origin);
 }
-assert.equal(cloudflare({ existing: true }).scripts.length, 0, 'Do not add a second automatic/manual beacon');
-assert.equal(cloudflare({ token: 'invalid' }).scripts.length, 0);
-assert.equal(cloudflare({ blocked: true }).scripts.length, 1, 'Cloudflare does not depend on browser storage');
+assert.equal(cloudflare({ existing: true }).scripts.length, 0, 'Respect an existing beacon');
+assert.equal(cloudflare({ token: 'invalid' }).scripts.length, 0, 'Reject an invalid token');
 
 const build = process.argv[2] || 'public';
 const excluded = process.argv.includes('--excluded');
+const google = /googletagmanager|google-analytics|googletag|\bgtag\s*\(|\bGTM-[A-Z0-9]+|G-GGY59YGHKJ/i;
+const consent = /analytics-consent|data-analytics-settings|data-analytics-choice|\sid\s*=\s*["']?blog-analytics(?=[\s"'>/])/i;
+const loader = /<script\b[^>]*\sid\s*=\s*["']?blog-cloudflare(?=[\s"'>/])[^>]*>/gi;
+const tokenAttribute = new RegExp(`\\sdata-token\\s*=\\s*["']?${cfToken}(?=[\\s"'>])`);
 let pages = 0;
+
 for (const name of fs.readdirSync(build, { recursive: true })) {
-  if (!name.endsWith('.html')) continue;
-  const html = fs.readFileSync(path.join(build, name), 'utf8');
-  assert.ok(!/googletagmanager\.com\/(?:gtag\/js|ns\.html)|cloudflareinsights\.com\/beacon/.test(html), name);
-  assert.ok(!html.includes('GTM-W63DRPTG'), name);
-  assert.ok(!/basic-analytics|기본 통계 설정|개인정보 안내<\/a>/.test(html), name);
-  if (!html.includes('name=generator') && !html.includes('name="generator"')) continue;
-  if (/http-equiv=["']?refresh/i.test(html)) continue;
+  if (!/\.(html|js)$/i.test(name)) continue;
+  const text = fs.readFileSync(path.join(build, name), 'utf8');
+  const reference = text.match(google);
+  assert.ok(!reference, `${name}: Google analytics reference ${reference?.[0]}`);
+  const residue = text.match(consent);
+  assert.ok(!residue, `${name}: consent UI residue ${residue?.[0]}`);
+  if (/\.js$/i.test(name)) continue;
+
+  assert.ok(!/cloudflareinsights\.com\/beacon/i.test(text), `${name}: direct Cloudflare beacon`);
+  if (!/<meta\b[^>]*\sname\s*=\s*["']?generator(?=[\s"'>/])/i.test(text)) continue;
+  if (/<meta\b[^>]*\shttp-equiv\s*=\s*["']?refresh(?=[\s"'>/])/i.test(text)) continue;
+
   const expected = excluded || name === '404.html' ? 0 : 1;
-  assert.equal((html.match(/id=["']?blog-analytics(?=[\s"'>])/g) || []).length, expected, name);
-  assert.equal((html.match(/id=["']?blog-cloudflare(?=[\s"'>])/g) || []).length, expected, name);
-  assert.equal((html.match(new RegExp(cfToken, 'g')) || []).length, expected, name);
-  assert.equal((html.match(/id=["']?analytics-consent(?=[\s"'>])/g) || []).length, 1, name);
+  const loaders = text.match(loader) || [];
+  assert.equal(loaders.length, expected, `${name}: blog-cloudflare script count`);
+  assert.equal(text.split(cfToken).length - 1, expected, `${name}: Cloudflare token count`);
+  if (expected) assert.match(loaders[0], tokenAttribute, `${name}: loader data-token`);
   pages++;
 }
-assert.ok(pages > 100, 'Production HTML must be built before checking');
-assert.ok(fs.existsSync(path.join(build, 'privacy/index.html')), 'Privacy notice must be published');
-console.log(`Analytics checks passed: consent, revocation, privacy, hostname isolation, ${pages} HTML pages.`);
+assert.ok(pages > 100, `Expected more than 100 Hugo pages in ${build}, found ${pages}`);
+console.log(`Cloudflare analytics checks passed: ${pages} Hugo pages (${excluded ? 'excluded' : 'production'}).`);

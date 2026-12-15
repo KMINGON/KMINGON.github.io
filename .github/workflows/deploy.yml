@@ -46,7 +46,7 @@ jobs:
       - name: Build
         run: bash scripts/run.sh hugo --minify
 
-      - name: Check analytics and consent
+      - name: Check analytics
         run: bash scripts/run.sh node scripts/check-analytics.mjs public
 
       # 7) Pages 아티팩트 업로드(전용)

@@ -59,7 +59,7 @@ bash scripts/run.sh hugo server -D
 
 ### 배포용 빌드
 ```bash
-bash scripts/run.sh hugo --minify
+bash scripts/run.sh hugo --minify --cleanDestinationDir
 bash scripts/run.sh node scripts/check-analytics.mjs public
 ```
 
@@ -69,8 +69,8 @@ GitHub Actions 워크플로우가 main 브랜치 푸시 시 자동으로 Pages�
 
 HOME에는 Analysis, Review, Note를 최신순으로 노출합니다. Lab, Playbook, Write-up은 각 메뉴에서 탐색합니다.
 
-방문 통계의 계정·컨테이너, 동의 처리와 배포 검증은 [분석 운영 문서](docs/analytics/README.md)를 참고합니다.
-배포 전에는 위 분석 검사로 직접 GA 중복 삽입과 동의 처리도 확인합니다.
+방문 통계는 Cloudflare Web Analytics 하나만 씁니다. 설치 방식과 검증은 [분석 운영 문서](docs/analytics/README.md)를 참고합니다.
+배포 전에는 위 분석 검사로 모든 페이지에 Cloudflare 로더가 1개인지, Google 분석 코드가 없는지 확인합니다.
 
 ### 포스팅 방법
 
