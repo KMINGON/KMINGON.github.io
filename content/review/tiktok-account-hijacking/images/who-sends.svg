@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="430" viewBox="0 0 400 430" role="img" aria-labelledby="title desc">
+<title id="title">같은 페이지의 요청이 브라우저와 앱에서 지나는 길</title><desc id="desc">브라우저에서는 페이지가 보낸 요청의 출처를 브라우저가 확인해 응답을 넘겨주지 않는다. 앱에서는 페이지가 브리지를 부르고, 앱의 자바 코드가 로그인 쿠키를 붙여 대신 요청한 뒤 응답을 페이지에 돌려준다.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#657183"/></marker></defs>
+<rect width="400" height="430" fill="#ffffff"/>
+<g font-family="Malgun Gothic, Noto Sans KR, Noto Sans CJK KR, sans-serif" text-anchor="middle" fill="#384454">
+<text x="100" y="32" font-size="17" font-weight="700" fill="#243347">브라우저</text>
+<text x="300" y="32" font-size="17" font-weight="700" fill="#243347">앱의 WebView</text>
+<path d="M200 14 V416" stroke="#d5dbe3" stroke-width="1.5"/>
+<g stroke-width="1.6">
+<rect x="14" y="52" width="172" height="56" rx="8" fill="#fdeeee" stroke="#b0484c"/>
+<rect x="214" y="52" width="172" height="56" rx="8" fill="#fdeeee" stroke="#b0484c"/>
+<rect x="14" y="186" width="172" height="80" rx="8" fill="#edf4fb" stroke="#416b96"/>
+<rect x="214" y="186" width="172" height="80" rx="8" fill="#edf4fb" stroke="#416b96"/>
+<rect x="14" y="348" width="172" height="56" rx="8" fill="#f4f5f7" stroke="#657183"/>
+<rect x="214" y="348" width="172" height="56" rx="8" fill="#f4f5f7" stroke="#657183"/>
+</g>
+<g font-size="16" font-weight="700">
+<text x="100" y="86">공격자의 페이지</text><text x="300" y="86">공격자의 페이지</text>
+<text x="100" y="219">브라우저</text><text x="300" y="219">앱의 자바 코드</text>
+<text x="100" y="382">서비스 서버</text><text x="300" y="382">서비스 서버</text>
+</g>
+<g font-size="14">
+<text x="100" y="245">페이지의 출처를 확인</text><text x="300" y="245">앱의 로그인 상태로 요청</text>
+</g>
+<g stroke="#657183" stroke-width="2" fill="none">
+<path d="M70 110 V180" marker-end="url(#a)"/><path d="M70 268 V342" marker-end="url(#a)"/><path d="M130 346 V272" marker-end="url(#a)"/>
+<path d="M270 110 V180" marker-end="url(#a)"/><path d="M270 268 V342" marker-end="url(#a)"/><path d="M330 346 V272" marker-end="url(#a)"/><path d="M330 184 V114" marker-end="url(#a)"/>
+</g>
+<path d="M121 138 L139 156 M139 138 L121 156" stroke="#b0484c" stroke-width="3.5" fill="none"/>
+<g font-size="14">
+<text x="42" y="151">fetch</text><text x="160" y="151" fill="#b0484c" font-weight="700">응답</text>
+<text x="236" y="151">브리지</text><text x="358" y="151">응답</text>
+</g></g></svg>
