@@ -65,7 +65,7 @@ X-Requested-With: com.kakao.talk
 
 ---
 
-## 의문: 공격자의 주소를 바로 넣을 수는 없을까?
+## 공격자의 주소를 바로 넣을 수는 없을까?
 
 그렇다면 딥링크에 공격자의 주소를 넣어서 보내면 끝나는 것 아닌가?  
 카카오톡이 딥링크를 웹뷰에서 열 주소로 바꾸는 코드를 보면 그렇게 간단하지는 않다.
@@ -170,7 +170,7 @@ kakaotalk://buy/auth/0/cleanFrontRedirect?returnUrl=https://m.shoppinghow.kakao.
 
 ---
 
-## 새로운 의문: 토큰만으로 PC에 로그인할 수 있을까?
+## 토큰만으로 PC에 로그인할 수 있을까?
 
 이제 공격자는 피해자의 Access Token을 가지고 있다. 하지만 PC용 카카오톡의 로그인 화면은 토큰이 아니라 비밀번호를 요구한다.
 
@@ -209,7 +209,7 @@ kakaotalk://buy/auth/0/cleanFrontRedirect?returnUrl=https://m.shoppinghow.kakao.
 
 ---
 
-## 또 다른 의문: 휴대폰 인증번호는 어떻게 통과했을까?
+## 휴대폰 인증번호는 어떻게 통과했을까?
 
 새 비밀번호로 PC에 로그인하면 도입에서 본 마지막 관문이 나온다. 숫자 네 자리로 된 PIN이다.
 
