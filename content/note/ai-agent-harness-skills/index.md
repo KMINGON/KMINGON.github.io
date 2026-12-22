@@ -2,7 +2,7 @@
 date = '2026-09-25T21:00:00+09:00'
 draft = false
 title = '[Note] Agent, Harness, Skills 이해하기'
-summary = '텍스트를 생성하는 모델이 실제 작업을 수행하기까지의 연결을 따라 Tool Calling, Agent·Workflow, Harness, Skills, MCP와 Hooks의 역할을 살펴본다.'
+summary = '글을 만들어 내는 모델이 어떻게 파일을 고치고 명령을 실행하는지 실제 실행 기록으로 확인하며 Agent, Harness, Skills, MCP, Hooks의 역할을 정리한다.'
 toc = true
 tags = ['AI', 'Agent', 'Harness', 'Skills', 'Codex', 'Claude Code']
 +++
@@ -11,274 +11,336 @@ tags = ['AI', 'Agent', 'Harness', 'Skills', 'Codex', 'Claude Code']
 
 ## 들어가며
 
-ChatGPT에 오류 메시지를 붙여 넣고 수정 방법을 물어본 적이 있을 것이다. 답변에 나온 코드를 에디터에 옮기고, 테스트를 실행한 뒤, 다시 실패하면 바뀐 오류를 전달한다. AI가 답변을 만들어 주더라도 실제 프로젝트에 적용하는 과정은 사람이 맡았다.
+ChatGPT에 오류 메시지를 붙여 넣고 고치는 방법을 물어본 적이 있을 것이다.  
+답변으로 받은 코드를 에디터에 옮겨 실행해 보고, 또 실패하면 바뀐 오류를 다시 복사해 붙여 넣는다.
 
-그런데 Codex나 Claude Code에서는 다음처럼 작업을 맡길 수 있다.
+그런데 Claude Code나 Codex에서는 이 과정이 한 문장으로 끝난다.
 
-> 이 프로젝트에서 실패하는 로그인 테스트를 고쳐줘.
+```text
+실패하는 로그인 테스트를 고쳐줘.
+```
 
-잠시 기다리면 파일을 검색하고, 테스트를 실행하고, 실패한 부분을 수정한다. 수정 뒤에도 테스트가 실패하면 오류를 읽고 다른 파일을 살펴보기도 한다. 사람이 답변을 복사해 옮기던 과정이 하나의 작업 안으로 들어온 것이다.
+파일 이름도 오류 메시지도 알려 주지 않았는데, 알아서 파일을 찾아 읽고 코드를 고친 뒤 테스트 결과까지 알려 준다.
 
-여기서 한 가지 의문이 생긴다. 우리가 채팅에서 사용하던 LLM은 입력된 문맥을 바탕으로 응답을 생성하는 모델이다. 코드나 명령어를 텍스트로 만들어 낼 수는 있지만, `pytest`라는 글자를 출력하는 것만으로 운영체제에서 테스트가 실행되지는 않는다.
+채팅창에서 답변하는 것도, Claude Code 안에서 일하는 것도 결국은 글을 만들어 내는 LLM이다.  
+여기서 의문이 생겼다.
 
-**그렇다면 응답을 생성하던 모델이 어떻게 실제 파일을 수정하고 명령을 실행하게 된 것일까? 그 응답을 받아 실제 작업으로 옮기는 것은 무엇인가?**
+> “똑같이 글을 만들어 내는 모델인데, 왜 채팅창에서는 답변만 하고 Claude Code에서는 내 파일을 직접 고칠 수 있는 걸까?”
 
-이 연결을 따라가면 Tool Calling에서 시작해 Agent, Workflow, Harness, Skills가 필요한 이유가 차례로 드러난다. 이번 글에서는 로그인 테스트를 수정하는 상황을 따라 각 개념을 살펴보고, 마지막에 Codex와 Claude Code에서 일어나는 하나의 작업으로 다시 연결해 보려 한다.
+이번 글에서는 이 의문을 실제 실행 기록으로 확인하면서, Agent, Harness, Skills, MCP, Hooks가 각각 어느 자리에서 필요해지는지 살펴본다.
 
 ---
 
-## 모델의 응답은 어떻게 실제 작업으로 이어지는가?
+## 비교 실험: 같은 모델에서 도구만 빼 보기
 
-채팅창에 `pytest tests/test_login.py -q`라는 답변이 나타났다고 생각해 보자. 이것은 아직 문자열이다. 하지만 프로그램이 그 문자열을 받아 프로세스를 실행하는 함수에 전달한다면, 같은 내용이 실제 명령 실행으로 이어질 수 있다.
+채팅 서비스와 Claude Code는 모델부터 다를 수 있어서, 둘을 그대로 비교하면 무엇 때문에 차이가 나는지 알기 어렵다.  
+다행히 Claude Code에는 모델이 사용할 수 있는 도구를 정하는 `--tools` 옵션이 있어, 모델과 요청은 그대로 두고 도구만 바꿔 볼 수 있다.
 
-이때 필요한 것은 모델의 응답과 실행할 함수를 연결하는 규칙이다. 실행 프로그램은 모델에 사용할 수 있는 기능의 이름과 설명, 입력 형식을 알려 준다. 모델은 그 규칙에 맞춰 어떤 기능을 어떤 값으로 호출할지 응답한다.
+실험에 사용한 코드는 다음과 같다.
 
-예를 들어 파일 탐색을 통해 로그인 테스트가 `tests/test_login.py`에 있다는 것을 확인했고, 명령 실행 기능이 제공돼 있다고 가정하자. 모델이 생성한 호출 요청을 필요한 부분만 남기면 다음과 같다.
+```python
+def authenticate(token):
+    session = SESSIONS.get(token)
+    if session is None:
+        return 401, None
+    return 200, session["user"]
+```
+
+세션이 있는지만 확인하고 만료 시각은 보지 않아서, 만료된 세션을 거부해야 하는 테스트가 실패한다.  
+(Claude Code 2.1.354와 Claude Sonnet 5.6으로 실행한 결과이며, 모델의 답변과 선택은 실행할 때마다 조금씩 달라질 수 있다.)
+
+### 도구를 모두 뺀 경우
+
+```bash
+claude -p "실패하는 로그인 테스트를 고쳐줘." --tools ""
+```
+
+파일을 고치지는 못하더라도, 모델이 코드를 다룰 줄 안다면 적어도 어디를 고쳐야 하는지는 알려 줄 것 같다.  
+그러나 돌아온 답변은 다음과 같았다.
+
+> 이 세션에는 파일을 읽거나 명령을 실행할 도구가 없어서, 테스트를 직접 확인하거나 고칠 수 없습니다. 아래 내용을 붙여 주시면 원인을 찾아 수정 코드를 드리겠습니다.
+
+오류 메시지를 복사해 붙여 넣던 채팅창으로 돌아가 버렸다.
+
+### 도구 세 개를 준 경우
+
+```bash
+claude -p "실패하는 로그인 테스트를 고쳐줘." --tools Bash,Read,Edit --allowedTools Bash Read Edit
+```
+
+> 실패하던 로그인 테스트를 고쳤고, 이제 테스트 2개가 모두 통과합니다.
+
+실제로 파일을 열어 보면 만료 시각을 확인하는 조건이 추가되어 있다.
+
+```diff
+-    if session is None:
++    if session is None or time.time() >= session["expires_at"]:
+         return 401, None
+```
+
+모델과 요청이 같았으므로, 답변만 하느냐 파일까지 고치느냐를 가른 것은 `Bash`, `Read`, `Edit`라는 도구 세 개였다.
+
+---
+
+## 의문: 모델이 직접 명령을 실행한 걸까?
+
+그렇다면 도구를 받은 모델은 명령을 직접 실행할 수 있게 된 것일까?
+
+`--output-format stream-json --verbose` 옵션을 붙이면 실행하는 동안 오간 메시지를 그대로 볼 수 있다.  
+모델이 테스트를 실행하려던 순간의 메시지에서 필요한 부분만 남기면 다음과 같다.
 
 ```json
 {
-  "name": "run_command",
-  "arguments": {
-    "argv": ["pytest", "tests/test_login.py", "-q"]
-  }
+  "role": "assistant",
+  "content": [
+    {
+      "type": "tool_use",
+      "id": "toolu_01741MgRdM1fC1UNCX43EkKr",
+      "name": "Bash",
+      "input": {
+        "command": "cat session.py tests/test_login.py; python3 -m pytest -q 2>&1 | tail -40"
+      }
+    }
+  ]
 }
 ```
 
-이 요청도 그 자체로는 실행되지 않는다. 요청을 받은 프로그램에 다음과 같은 코드가 있어야 한다. 파싱한 요청이 `call`에 들어 있다고 가정하고, 이름과 인자가 실제 함수에 연결되는 두 줄을 보면 된다.
+모델이 만든 것은 여기까지이다. `Bash`라는 이름과 실행할 명령이 적힌 JSON이고, 이것도 결국은 글이다.
+
+이 글이 실제 명령이 되려면 JSON을 읽고 그대로 실행해 주는 쪽이 있어야 한다. 그 부분을 단순하게 코드로 옮기면 다음과 같다.
 
 ```python
 import subprocess
 
+def bash(command):
+    result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    return result.stdout + result.stderr
 
-def run_command(argv):
-    result = subprocess.run(argv, capture_output=True, text=True)
-    return {"exit_code": result.returncode, "output": result.stdout + result.stderr}
+tools = {"Bash": bash}
 
-
-registered_tools = {"run_command": run_command}
-
-handler = registered_tools[call["name"]]
-result = handler(**call["arguments"])
+for block in response["content"]:
+    if block["type"] == "tool_use":
+        output = tools[block["name"]](**block["input"])
 ```
 
-`name`이 `run_command`이므로 프로그램은 등록된 `run_command` 함수를 찾는다. 그리고 `arguments`의 `argv`를 함수에 전달한다. 이 함수 안의 `subprocess.run`이 프로세스를 시작하면서 모델이 요청한 명령이 실행된다.
+`name`으로 실행할 함수를 찾고 `input`을 넘기면, 그제서야 `subprocess.run`이 명령을 실행한다.
 
-이처럼 모델에 제공하는 실행 기능을 **Tool**, 모델이 기능과 인자를 지정해 호출을 요청하고 프로그램이 이를 실행하는 연결을 **Tool Calling**이라고 부른다. 함수의 이름과 입력 형식을 정의해 연결하는 [Function Calling](https://developers.openai.com/api/docs/guides/function-calling)이 이런 방식이다.
+즉, 모델은 무엇을 실행하고 싶은지 적어서 요청할 뿐이고, 실제로 실행하는 것은 모델 바깥에 있는 Claude Code라는 프로그램이다.  
+이렇게 모델이 요청할 수 있도록 제공한 기능을 Tool, 모델의 요청을 프로그램이 받아 실행하는 방식을 [Tool Calling](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)이라고 한다.
 
-파일을 수정하는 경우에도 원리는 같다. 모델이 수정할 경로와 내용을 지정하면, 프로그램이 파일 편집 도구를 실행해 변경을 반영한다. 우리가 화면에서 보는 실제 행동은 모델의 응답이 도구 실행으로 연결된 결과다.
+### 보낸 적 없는 user 메시지
 
-이제 텍스트와 실행 사이의 연결은 설명됐다. 그런데 처음 맡긴 일은 테스트 명령을 한 번 실행하는 데서 끝나지 않는다. 실행한 테스트가 실패했다면, 모델은 그 사실을 어떻게 알고 수정을 이어갈까?
+그런데 기록의 바로 다음 메시지에는 이상한 점이 있다.
+
+```json
+{
+  "role": "user",
+  "content": [
+    {
+      "type": "tool_result",
+      "tool_use_id": "toolu_01741MgRdM1fC1UNCX43EkKr",
+      "content": "... /usr/bin/python3: No module named pytest"
+    }
+  ]
+}
+```
+
+`role`이 `user`로 되어 있지만, 사용자가 입력한 것은 처음의 한 문장이 전부이다.
+
+이 메시지를 쓴 것도 Claude Code이다. 명령을 실행한 뒤 그 결과를 사용자의 메시지 자리에 넣어 모델에게 다시 보낸 것이다.  
+[Claude의 도구 사용 문서](https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works)에서도 처음의 메시지와 모델의 응답, 실행 결과를 담은 user 메시지를 합쳐 새 요청으로 보내도록 설명한다. 모델은 매번 지금까지의 대화 전체를 다시 받아 읽는 셈이다.
+
+이 과정은 사실 낯설지 않다.  
+코드를 실행하고, 오류를 복사해서, 채팅창에 다시 붙여 넣던 사람의 자리에 프로그램이 들어간 것이다.
+
+![채팅창에서는 사람이 모델의 답변을 실행하고 결과를 붙여 넣고, Claude Code에서는 프로그램이 같은 일을 하는 모습을 비교한 그림](images/loop-compare.svg)
+
+*그림 1. 모델과 터미널 사이에서 결과를 옮기는 쪽의 차이.*
 
 ---
 
-## 실행 결과를 다시 모델에 넣으면 어떻게 되는가?
+## 새로운 의문: unittest로 바꾼 것은 누구일까?
 
-앞의 `run_command`가 다음 결과를 반환했다고 가정하자.
+앞의 결과에는 `pytest`가 설치되어 있지 않다는 오류가 담겨 있었다.  
+그런데 이어지는 모델의 요청을 보면, 아무도 시키지 않았는데 테스트를 실행하는 명령이 바뀌어 있다.
 
 ```text
-exit_code: 1
-FAILED test_expired_session_is_rejected
-expected_status: 401
-actual_status: 200
+python3 -m pytest -q                         →  No module named pytest
+python3 -m unittest discover -s tests -v     →  Ran 2 tests in 0.000s  OK
 ```
 
-이 결과는 우선 실행 프로그램이 받는다. 모델이 실패 내용을 판단에 사용하려면, 프로그램이 이 결과를 넣어 모델을 다시 호출해야 한다.
-
-다음 호출에는 처음의 사용자 요청과 앞서 생성한 도구 호출, 실행 결과가 함께 들어갈 수 있다. 모델은 이제 단순히 “로그인 테스트를 고쳐 달라”는 요청뿐 아니라, 만료된 세션에 `401` 대신 `200`이 반환됐다는 정보도 받는다. 이를 바탕으로 세션 처리 코드를 읽는 도구를 요청할 수 있고, 그 결과도 다시 다음 호출에 전달할 수 있다.
-
-이렇게 현재 모델 호출에 제공하는 정보를 **Context**라고 한다. 아래 그림에서는 도구 실행 결과가 왼쪽의 컨텍스트로 돌아가는 경로를 따라가면 된다.
-
-![모델의 도구 호출 요청을 실행한 결과가 컨텍스트에 추가되어 다음 모델 호출에 사용되는 루프](images/agent-loop.svg)
-
-*모델 호출 → 도구 실행 → 결과 반영 → 다음 모델 호출의 반복.*
-
-처음에는 테스트 결과를 몰랐지만 한 번의 실행으로 실패 조건을 알게 됐다. 관련 파일까지 읽었다면 다음에는 그 코드에 근거해 수정을 요청할 수 있다. 매번 받은 결과가 [다음 호출의 입력](https://developers.openai.com/api/docs/guides/function-calling#the-tool-calling-flow)을 바꾸며 작업이 진행되는 것이다.
-
-이제 응답과 실행을 반복하는 **Loop**를 구성할 수 있다. 하지만 결과를 다시 넣는 것만으로 작업 순서까지 정해지는 것은 아니다. 인증 코드를 먼저 읽을지, 테스트의 시간 설정을 확인할지, 수정을 마쳤다고 판단할지는 누가 결정해야 할까? 개발자가 가능한 순서를 모두 정해 두어야 할까?
-
----
-
-## Agent와 Workflow — 반복 안의 다음 행동은 누가 정하는가?
-
-CI에서 테스트가 통과하면 빌드하고, 실패하면 보고서를 남기는 흐름은 익숙하다. 이때 오류 설명만 모델에 맡길 수도 있다. 이를 의사코드로 표현하면 다음과 같다.
+Claude Code 안에 `pytest`가 없으면 `unittest`를 쓰라는 코드라도 들어 있는 걸까?  
+앞에서 만든 코드에 결과를 다시 보내는 부분까지 더해 전체 흐름을 단순하게 옮기면 다음과 같다.
 
 ```python
-result = run_login_tests()
+messages = [{"role": "user", "content": "실패하는 로그인 테스트를 고쳐줘."}]
 
-if result.failed:
-    explanation = model.summarize(result.output)
-    save_failure_report(explanation)
-else:
-    build_application()
+while True:
+    response = call_model(messages, tools)
+    messages.append({"role": "assistant", "content": response["content"]})
+
+    if response["stop_reason"] != "tool_use":
+        break
+
+    results = run_tools(response["content"])
+    messages.append({"role": "user", "content": results})
 ```
 
-모델은 오류를 어떻게 설명할지 결정한다. 하지만 실패 뒤에 보고서를 저장한다는 순서는 코드가 정했다. 여기에 정해진 횟수만큼 재시도하는 반복문을 추가하더라도, 어떤 단계로 넘어갈지는 여전히 미리 작성된 경로를 따른다.
+이 코드 어디에도 `pytest`나 `unittest`는 나오지 않는다.  
+프로그램은 모델이 도구를 요청하는 동안 실행하고 돌려주는 일을 반복할 뿐이고, 오류를 읽고 다음에 무엇을 할지 고른 것은 모델이다.
 
-반면 로그인 테스트의 원인을 찾아 수정하는 일에서는 조사 순서를 미리 정하기 어려울 수 있다. 인증 코드의 만료 검사가 정상이라면 테스트가 주입한 시계를 확인해야 하고, 검사 조건 자체가 빠져 있다면 해당 코드를 수정해야 한다. 방금 확인한 정보에 따라 다음 행동이 달라지는 것이다.
+CI에서 흔히 쓰는 스크립트와 비교해 보면 차이가 드러난다.
 
-Anthropic은 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)에서 미리 작성된 코드 경로로 모델과 도구를 연결하는 구성을 **Workflow**, 모델이 상황에 따라 실행 과정과 도구 사용을 정하는 구성을 **Agent**로 구분한다. 이 글에서는 이 구분을 기준으로 설명하겠다.
-
-후자의 반복을 의사코드로 표현하면 다음과 같다.
-
-```python
-history = [user_request]
-
-for _ in range(max_steps):
-    response = model.respond(context=select_context(history), tools=tools)
-    history.append(response)
-
-    if response.needs_user_input:
-        return ask_user(response.question)
-    if not response.tool_calls:
-        return response.message
-
-    for call in response.tool_calls:
-        result = run_allowed_tool(call)
-        history.append(tool_result(call.id, result))
-
-return report_limit_reached(history)
+```bash
+python3 -m pytest -q && python3 deploy.py
 ```
 
-이 코드에는 `테스트 실패 → 인증 코드 → 시간 설정`이라는 조사 순서가 없다. 모델이 `run_command`를 요청하면 테스트를 실행하고, 실패 결과를 받은 뒤 `read_file`을 요청하면 파일을 읽는다. 그 내용을 받은 다음에는 수정하거나 다른 파일을 조사할 수 있다. `run_allowed_tool`은 앞에서 본 함수 연결에 실행 정책 확인 등을 더한 부분을 간략히 표시한 것이다.
+이 스크립트는 `pytest`가 없으면 그 자리에서 멈춘다. 다음에 무엇을 할지 사람이 미리 정해 두었고, 정해 두지 않은 일은 일어나지 않는다.
 
-따라서 **결과를 돌려주는 반복의 존재와, 그 반복 안에서 다음 행동을 모델이 선택하는지는 서로 구분해야 한다.** Workflow에도 반복이 들어갈 수 있다. 여기서 Agent라고 부르는 것은 목표를 위해 관찰 결과를 바탕으로 행동을 선택하고 실행을 이어가는 시스템이다. 이 글에서는 그 반복을 **Agentic Loop**, 작업 분배와 재계획까지 포함한 전체 흐름을 **Agentic Flow**라고 표현하겠다.
-
-추론과 행동을 연결하고 환경의 관찰을 다음 판단에 활용하는 접근은 [ReAct 연구](https://arxiv.org/abs/2210.03629)에서도 다뤘다. Tool Calling이 실제 기능을 호출하는 연결을 설명한다면, ReAct는 추론·행동·관찰을 이어 가는 방식을 다룬다.
-
-실제 시스템에서는 정해진 배포 Workflow 안에 실패를 조사하는 Agent를 넣을 수도 있다. 중요한 것은 제품 전체의 이름보다 어느 단계의 선택을 모델에 맡겼는지다.
-
-그런데 앞의 코드에서도 모델이 하는 일은 `model.respond`에서 응답을 생성하는 부분이다. 결과를 보관하고, 다음 입력을 고르고, 요청된 도구를 실행하고, 반복을 멈추는 처리는 누가 맡고 있는가?
+Anthropic은 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)에서 이렇게 미리 정해진 경로를 따라 LLM과 도구를 움직이는 방식을 Workflow, LLM이 과정과 도구 사용을 스스로 정해 나가는 방식을 Agent로 구분한다.  
+즉, LLM을 쓰는지보다 다음 순서를 누가 정하는지가 둘을 가르는 기준이다.
 
 ---
 
-## Harness — 모델 주변에서 실행을 이어주는 것
+## 반복문에는 없는 일, Harness
 
-앞의 반복문을 실제 제품으로 만든다고 생각해 보자. 모델이 사용할 수 있는 도구 목록을 제공해야 하고, 반환된 요청을 해당 도구로 연결해야 한다. 오류가 발생하면 그 결과를 전달하고, 실행 한도가 소진되거나 사용자가 중단하면 더 진행하지 않도록 처리해야 한다.
+위의 코드가 전부라면 열 줄 남짓으로 Claude Code를 만들 수 있다는 말이 된다.  
+이 반복문에 없는 것이 무엇인지는 앞의 실험에서 옵션 하나를 빼 보면 알 수 있다.
 
-이처럼 모델을 둘러싸고 실행을 이어주는 프로그램을 **Harness**라는 관점에서 볼 수 있다. OpenAI는 [Codex Harness](https://developers.openai.com/blog/codex-as-a-platform)를 통해 에이전트 루프와 상태, 도구 실행을 다루는 기반을 설명한다. Claude Code도 [모델에 도구를 제공하고 컨텍스트를 관리하는 주변 계층](https://code.claude.com/docs/en/how-claude-code-works)을 agentic harness라고 부른다.
+### 도구는 주고 허락은 하지 않은 경우
 
-아래 그림에서는 모델을 호출하는 부분과 도구를 실행하는 부분 사이를 무엇이 연결하는지 살펴보자.
+`--tools`는 모델이 요청할 수 있는 도구를 정하고, `--allowedTools`는 묻지 않고 실행해도 되는 도구를 정한다. 이번에는 `--allowedTools`를 빼고 실행한다.
 
-![Harness가 요청과 지침, 저장 기록으로 컨텍스트를 구성하고 모델 호출과 도구 실행을 연결하는 구조](images/harness-map.svg)
+```bash
+claude -p "실패하는 로그인 테스트를 고쳐줘." --tools Bash,Read,Edit
+```
 
-*모델 호출·컨텍스트·도구·실행 정책을 연결한 설명용 구조.*
+모델은 파일을 읽고 고칠 곳까지 찾아 `Edit`을 요청했지만, 돌아온 결과는 다음과 같았다.
 
-모델은 주어진 도구 중 무엇을 사용할지 선택한다. Harness는 그 선택이 이루어질 입력과 도구 목록을 준비하고, 선택된 요청을 실행할 수 있는지 확인해 처리한다. 모델이 다음 행동을 고르는 일과 그 행동이 수행될 조건을 관리하는 일이 맞물리는 것이다.
+```json
+{
+  "type": "tool_result",
+  "is_error": true,
+  "content": "Claude requested permissions to write to .../session.py, but you haven't granted it yet."
+}
+```
 
-반복을 끝내는 경우도 마찬가지다. 모델이 최종 답변을 반환해서 끝날 수 있지만, 실행 한도나 사용자 중단 때문에 끝날 수도 있다. 어떤 이유로 멈췄고 실제로 어떤 결과를 얻었는지가 함께 남아야 한다.
+모델이 올바른 요청을 했는데도 Claude Code가 실행하지 않은 것이다. `session.py`도 그대로였다.
 
-### 다음 호출에 무엇을 남길 것인가?
+### 반복할수록 길어지는 대화
 
-테스트를 열 번 실행하고 파일을 여러 개 읽었다면, 앞의 `history`에는 코드와 오류 로그가 계속 쌓인다. 이를 모두 매번 전달하면 입력이 길어지고, 지금 필요한 조건을 찾기도 어려워진다. Harness는 다음 호출에 필요한 기록을 고르거나 요약하고, 필요할 때 원문을 다시 읽을 수 있도록 연결한다. 이러한 입력 구성의 문제를 [Context Engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)의 관점으로 볼 수 있다.
+모델이 매번 대화 전체를 다시 받는다는 점도 그냥 넘어갈 수 없다.  
+도구 세 개를 주고 허락까지 한 첫 실험에서, 모델을 호출할 때마다 들어간 입력의 크기는 다음과 같다.
 
-예를 들어 조사 중 테스트의 시계와 인증 코드가 다른 시간 기준을 사용한다는 사실을 알아냈다면, 이후에는 그 조건과 수정한 위치, 남은 검증을 유지해야 한다. 방금 읽은 파일을 잊고 같은 조사를 반복하지 않게 하는 일도 실행을 이어가는 데 포함된다.
+| 호출 | 입력 토큰 |
+| --- | --- |
+| 1번째 | 6,477 |
+| 2번째 | 6,638 |
+| 3번째 | 7,161 |
+| 4번째 | 7,510 |
 
-이때 기록을 저장해 두는 것과 이번 모델 호출에 넣는 것은 다르다. **Memory**를 정보의 보존과 재사용, **Context**를 현재 호출에 실제로 제공된 정보로 나누어 보면 차이가 드러난다. 원본 로그가 남아 있어도 다시 읽거나 입력에 포함하지 않았다면 그 세부 내용이 현재 판단에 쓰이지 않을 수 있다. Memory의 구체적인 기능과 저장 방식은 제품마다 다르다.
+사용자가 보낸 것은 한 문장인데 첫 호출부터 6천 토큰이 넘는다. 도구의 사용법과 기본 지침을 Claude Code가 함께 넣어 보내기 때문이다.  
+여기에 파일 내용과 실행 결과가 계속 쌓이므로, 파일이 두 개뿐인 프로젝트에서도 호출할 때마다 입력이 늘어난다. Claude Code는 이 입력이 한도에 가까워지면 지금까지의 대화를 요약해서 줄인다.
 
-대화를 재개할 때는 기록에 남은 조건이 여전히 유효한지도 확인해야 한다. 테스트 서버가 종료됐거나 파일이 바뀌었다면 그 상태부터 다시 살펴보는 것이다.
+이처럼 모델에게 도구를 쥐여 주고, 요청을 허락하거나 막고, 무엇을 읽힐지 관리하는 바깥쪽 프로그램을 Harness라고 한다. [Claude Code 문서](https://code.claude.com/docs/en/how-claude-code-works)에서도 모델을 둘러싼 이 계층을 agentic harness라고 부른다.
 
-### 지침과 실행 조건은 어디에 적용되는가?
-
-사용자가 “인증 정책은 바꾸지 말고 테스트 환경부터 확인해줘”라고 지시했다면, 다음 모델 호출에 그 내용이 제공돼야 한다. 반면 파일 쓰기나 네트워크 접근의 제한은 실행 경로에서 적용해야 한다. 지침을 읽고 행동을 선택하는 것과 실제로 그 행동을 허용하는 것은 적용 위치가 다르다.
-
-Sandbox와 승인 절차는 이 실행 조건을 다루는 예다. 제품과 설정에 따라 Harness나 외부 실행 환경이 접근 범위와 승인 시점을 관리한다.
-
-이제 모델에 도구를 제공하고 작업을 이어 가는 공통 구조는 갖춰졌다. 하지만 로그인 오류를 조사할 때마다 확인해야 하는 프로젝트의 규칙과 절차까지 이 구조가 저절로 알려 주지는 않는다. 같은 종류의 작업을 맡길 때마다 그 설명을 반복해야 할까?
+앞의 반복문은 Harness의 뼈대였던 셈이고, 같은 모델이라도 어떤 Harness 안에 있느냐에 따라 할 수 있는 일이 달라진다.
 
 ---
 
-## Skills — 특정 작업의 지침을 어떻게 재사용하는가?
+## 매번 하던 설명을 적어 두는 Skill
 
-로그인 테스트를 고칠 때마다 “먼저 실패를 재현하고, 계정·시간·세션 조건을 구분해 확인한 뒤, 수정 후 같은 테스트를 다시 실행하라”고 설명한다고 생각해 보자. 이 절차는 다른 로그인 문제에도 재사용할 수 있지만, 화면의 문구를 바꾸는 작업에는 필요하지 않을 수 있다.
+첫 실험의 답변 끝에는 이런 말이 붙어 있었다.
 
-그렇다면 이 지침을 작업별로 저장해 두었다가 해당 작업을 할 때 읽게 만들 수 있다. **Skill**은 이러한 지침과 참고자료, 필요하다면 스크립트를 함께 묶는 단위다. [Agent Skills 명세](https://agentskills.io/specification)는 `SKILL.md`에 이름·설명과 지침을 두는 형식을 정의한다.
+> 수정 전에는 테스트를 돌려 보지 못해서, 실패 원인은 코드를 읽고 판단한 것입니다.
 
-```text
-debug-login-test/
-├── SKILL.md
-├── references/
-│   └── session-lifecycle.md
-└── scripts/
-    └── summarize-test-output.py
-```
+`pytest`를 먼저 실행했다가 실패하는 바람에, 고치기 전에 무엇이 실패하는지 확인하지 못한 것이다.  
+사람이라면 한 번 겪은 뒤로는 `unittest`부터 실행하겠지만, 따로 남겨 두지 않으면 새로 시작한 대화의 모델은 이 일을 알지 못한다.
 
-가상의 `SKILL.md`를 작성하면 다음과 같다.
+그렇다고 매번 같은 설명을 입력하기는 번거로우므로, 프로젝트에 다음과 같은 파일을 만들어 둔다.
 
 ```markdown
 ---
-name: debug-login-test
-description: 로그인·세션 테스트가 실패했을 때 원인을 조사하고 수정 결과를 확인한다.
+name: login-test
+description: 로그인·세션 테스트가 실패했을 때 원인을 조사하고 고치는 절차
 ---
 
-1. 실패한 테스트를 실행해 현재 결과를 확인한다.
-2. 기대 동작을 확인한 뒤 계정·시간·세션 조건을 나누어 조사한다.
-3. 응답 코드만 맞추지 말고 실패 원인을 확인해 수정한다.
-4. 같은 테스트와 관련 회귀 테스트를 다시 실행한다.
-5. 확인한 결과와 아직 검증하지 못한 부분을 구분해 보고한다.
-
-세션 구조가 필요하면 references/session-lifecycle.md를 읽는다.
+1. 테스트는 `python3 -m unittest discover -s tests -v`로 실행한다. pytest는 설치되어 있지 않다.
+2. 코드를 고치기 전에 실패한 결과를 먼저 확인한다.
+3. 고친 뒤 같은 명령으로 다시 실행한다.
 ```
 
-이 파일을 읽은 모델은 실패한 응답 코드만 고치는 대신, 세션과 시간 조건을 확인하는 절차를 참고할 수 있다. 이번 작업에서 사용할 지식과 절차를 모델의 입력으로 제공하는 것이다. `references`나 `scripts`는 필요할 때 추가한다.
+`.claude/skills/login-test/SKILL.md`에 저장하고 같은 요청을 보내면, 이번에는 모델이 가장 먼저 이 파일을 찾는다.
 
-프로젝트 전체에 공통으로 적용할 지침도 있다. 예를 들어 테스트 명령이나 패키지 관리자는 Codex의 [`AGENTS.md`](https://learn.chatgpt.com/docs/agent-configuration/agents-md), Claude Code의 [`CLAUDE.md`](https://code.claude.com/docs/en/memory)에 남길 수 있다. 그 위에 특정 작업에서 필요한 절차를 Skill로 따로 제공하면, 공통 규칙과 작업별 설명을 나누어 관리할 수 있다.
+```text
+Skill  {"skill": "login-test"}
+Bash   python3 -m unittest discover -s tests -v   →  FAILED (failures=1)
+Read   session.py, tests/test_login.py
+Edit   session.py
+Bash   python3 -m unittest discover -s tests -v   →  OK
+```
 
-그런데 재사용할 Skill이 많아지면 모든 지침을 처음부터 읽혀야 할까? 앞에서 본 것처럼 현재 컨텍스트에 넣을 정보도 관리해야 한다.
+`pytest`를 거치지 않았고, 고치기 전에 실패부터 확인했다.
 
-![Skill의 이름과 설명으로 후보를 확인하고 필요한 본문과 참고자료를 단계적으로 읽는 구조](images/skills-context.svg)
+이렇게 특정 작업에 필요한 지침을 묶어 둔 것을 [Skill](https://code.claude.com/docs/en/skills)이라고 한다.  
+모델이 처음에 받는 것은 Skill의 이름과 설명이고, 기록에서도 세 줄의 본문은 모델이 `Skill` 도구를 요청한 뒤에야 user 메시지로 들어왔다. 앞에서 본 것처럼 입력은 계속 길어지므로, 필요한 순간에만 본문을 읽게 한 것이다.
 
-*사용할 지침을 고른 뒤 상세 자료를 가져오는 Progressive Disclosure.*
-
-먼저 이름과 설명으로 어떤 작업에 쓸 수 있는지 확인하고, [선택한 Skill의 본문과 필요한 참고자료](https://learn.chatgpt.com/docs/build-skills)를 이어서 읽는다. 이렇게 현재 작업에 필요한 지침부터 컨텍스트에 넣을 수 있다.
-
-Skill에 적힌 절차는 모델이 다음 행동을 고를 때 참고한다. 특정 단계를 반드시 실행하게 하려면 앞에서 본 Workflow처럼 코드의 실행 경로에 넣어야 한다. Skill로 작업별 지침을 재사용하면서, 실행 루프와 권한 처리는 Harness에 두는 구조다.
-
-이제 같은 작업을 수행하는 방법을 반복해서 설명할 필요는 줄었다. 하지만 지침에 “이슈의 재현 조건을 확인하라”고 적었는데 그 이슈가 외부 서비스에만 있다면 어떨까? 모델에게 읽으라고 알려 주는 것과 실제로 읽을 수 있는 기능을 제공하는 것은 다른 문제다.
+즉, Skill은 필요할 때 대화에 끼워 넣는 작업 설명서이고, 모델은 이것을 읽고 다음 행동을 고른다.
 
 ---
 
-## MCP — 기존 서비스를 모델이 사용할 도구로 연결하기
+## 새로운 의문: 설명서에 적으면 무엇이든 할 수 있을까?
 
-이슈 관리 서비스에 로그인 테스트의 재현 조건이 적혀 있다고 가정하자. 사람은 브라우저를 열어 이슈를 읽을 수 있지만, 모델이 사용할 수 있는 도구가 파일 읽기와 명령 실행뿐이라면 이슈 조회 기능이 자동으로 생기지는 않는다. 서비스의 API를 호출하고 내용을 반환하는 연결을 만들어야 한다.
+그렇다면 Skill에 “42번 이슈를 먼저 확인하라”고 적어 두면 어떨까?  
+이슈가 별도의 서비스에 있다면 모델은 읽어야 한다는 것을 알아도 읽을 방법이 없다. 이때 필요한 것은 설명이 아니라 도구이다.
 
-앞의 Tool Calling 구조에 `get_issue`라는 함수를 추가하는 방식으로도 이를 구현할 수 있다. 그런데 같은 기능을 Codex, Claude Code, 별도로 만든 AI 애플리케이션에 연결하려면, 각 프로그램이 도구를 발견하고 호출하는 방식을 맞춰야 한다.
-
-**MCP(Model Context Protocol)**는 이 연결에 사용할 수 있는 공통 규약이다. 기존 서비스의 기능을 MCP Server의 도구로 제공하면, 이를 지원하는 AI 애플리케이션이 MCP Client를 통해 기능 목록을 확인하고 호출할 수 있다. [공식 아키텍처](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)에서 애플리케이션은 Host, 연결을 담당하는 구성 요소는 Client, 기능과 자료를 제공하는 프로그램은 Server로 구분한다.
-
-![AI 애플리케이션의 MCP Client가 MCP Server의 이슈 조회 도구를 호출하고 서버가 기존 서비스 API를 사용하는 흐름](images/mcp-connection.svg)
-
-*이미 구현된 이슈 조회 기능을 MCP로 연결한 가상 사례.*
-
-그림 오른쪽의 이슈 서비스 API를 호출하고 결과를 반환하는 함수를 Server 쪽에 등록해야 한다. 필요한 관계만 의사코드로 표현하면 다음과 같다.
+도구를 추가하려면 모델에게 어떤 도구가 있는지 알려 주고, 요청이 오면 실행해 결과를 돌려주면 된다. 이슈를 조회하는 작은 서버에서 그 부분만 남기면 다음과 같다.
 
 ```python
-def get_issue(issue_id):
-    issue = issue_service.fetch_issue(issue_id)
-    return {"title": issue.title, "body": issue.body}
+if method == "tools/list":
+    return {"tools": [{"name": "get_issue", "description": "이슈 번호로 이슈의 내용을 조회한다.", ...}]}
 
-register_mcp_tool(
-    name="get_issue",
-    description="이슈 번호로 제목과 재현 조건을 조회한다.",
-    input_schema={"issue_id": "integer"},
-    handler=get_issue,
-)
+if method == "tools/call":
+    issue_id = params["arguments"]["issue_id"]
+    return {"content": [{"type": "text", "text": ISSUES[issue_id]}]}
 ```
 
-Host는 Client를 통해 서버의 도구 목록을 얻고 필요한 도구 설명을 모델에 제공한다. 모델이 `get_issue(issue_id=42)`를 요청하면, 실행 측이 그 요청을 MCP Server로 전달한다. 서버의 `get_issue`가 기존 API를 호출한 뒤 결과를 반환하고, 그 내용은 다시 모델의 입력으로 들어간다. 도구 목록 조회와 실행에는 각각 `tools/list`, `tools/call` 같은 MCP 메서드가 사용된다.
+42번 이슈에는 코드만 봐서는 알 수 없는 조건을 적어 두었다.
 
-앞에서 본 Tool Calling의 실행 경로 중 하나가 MCP 연결을 거쳐 외부 서비스까지 확장된 것이다. 로컬 명령 실행이나 파일 편집처럼 MCP를 거치지 않는 도구도 함께 사용할 수 있다. 또한 MCP는 도구 외에 리소스와 프롬프트도 다루며, 이번 예시는 그중 도구 연결에 초점을 맞췄다.
+> 만료된 세션으로 요청해도 200이 반환된다. 서버 간 시계 오차가 있으므로 만료 시각에서 30초가 지난 뒤부터 거부해야 한다.
 
-이제 Skill에 적힌 절차를 읽고, 필요한 정보를 외부 서비스에서 가져오고, 코드를 수정할 수 있다. 그런데 파일을 수정할 때마다 같은 포맷터를 실행해야 한다면, 그때마다 모델이 이 규칙을 기억하고 다음 행동으로 선택하게 해야 할까?
+이 서버를 연결한 뒤 “42번 이슈를 확인하고 로그인 코드를 고쳐줘.”라고 요청하면 기록에 새로운 이름이 나타난다.
+
+```json
+{
+  "type": "tool_use",
+  "name": "mcp__issues__get_issue",
+  "input": { "issue_id": 42 }
+}
+```
+
+그리고 수정된 코드에는 이슈에만 적혀 있던 30초가 반영되었다.
+
+```python
+CLOCK_SKEW_SECONDS = 30
+
+if now >= session["expires_at"] + CLOCK_SKEW_SECONDS:
+    return 401, None
+```
+
+Claude Code는 이 서버를 처음 보는데도 `tools/list`로 어떤 도구가 있는지 물어보고, `tools/call`로 실행을 맡겼다.  
+도구를 묻고 호출하는 방법이 [MCP(Model Context Protocol)](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)라는 규약으로 정해져 있기 때문이다. 덕분에 한 번 만든 서버는 MCP를 지원하는 다른 프로그램에도 연결할 수 있다.
+
+모델이 하는 일은 `Bash`를 요청할 때와 똑같다. 이름과 인자를 적었을 뿐이고, 그 요청이 향하는 곳이 내 컴퓨터의 명령에서 바깥 서버로 넓어진 것이다.
 
 ---
 
-## Hooks — 정해진 처리를 매번 모델이 선택해야 할까?
+## 모델에게 맡기지 않는 일, Hook
 
-“파일을 수정한 뒤 포맷터를 실행하라”는 문장을 지침에 넣을 수 있다. 그러면 모델은 다음 행동을 고를 때 그 내용을 참고한다. 하지만 파일 수정 직후 항상 같은 명령을 실행하려는 목적이라면, 실행 프로그램의 해당 이벤트에 명령을 연결할 수도 있다.
+Skill에는 고친 뒤 테스트를 다시 실행하라고 적었고, 모델은 그대로 따랐다.  
+하지만 이는 모델이 읽고 그렇게 하기로 고른 것이라서, 다음에도 반드시 따른다고 장담할 수는 없다.
 
-**Hook**은 이런 실행 시점에 붙이는 처리다. 여기서는 모델을 추가로 호출하지 않고 명령을 실행하는 **command hook**을 기준으로 살펴보겠다.
-
-예를 들어 Claude Code에서는 `PostToolUse` 이벤트와 `Edit|Write` 조건을 사용해 해당 편집 도구의 실행이 성공한 뒤 명령을 실행하도록 설정할 수 있다. 아래는 [공식 Hooks 가이드](https://code.claude.com/docs/en/hooks-guide#auto-format-code-after-edits)의 이벤트 구조를 사용한 설정 예시다. `format_changed_file.py`는 표준 입력으로 전달된 이벤트 JSON에서 파일 경로를 읽어 포맷터를 실행하도록 별도로 준비했다고 가정한다.
+빠뜨리면 안 되는 일이라면 모델에게 부탁하는 대신 Claude Code가 직접 실행하게 만들 수 있다. 다음은 `Edit`이나 `Write`가 실행될 때마다 그 내용을 `hook.log`에 남기는 설정이다.
 
 ```json
 {
@@ -286,97 +348,54 @@ Host는 Client를 통해 서버의 도구 목록을 얻고 필요한 도구 설�
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 scripts/format_changed_file.py"
-          }
-        ]
+        "hooks": [{ "type": "command", "command": "cat >> hook.log" }]
       }
     ]
   }
 }
 ```
 
-이 설정에서는 모델이 `Edit`나 `Write`를 선택해 파일을 수정하면, 실행 측이 조건에 맞는 Hook을 호출한다. 모델이 다음 응답에서 포맷터 실행을 다시 선택할 필요가 없다. 매번 같은 규칙을 떠올려 행동을 결정하는 부담을 일부 실행 코드로 옮긴 것이다.
+이 설정을 두고 다시 실행하면 모델이 요청하지 않았는데도 `hook.log`가 만들어진다.
 
-위 설정이 적용되는 범위는 `Edit|Write`와 일치하는 도구가 성공한 시점이다. Bash로 파일을 수정하는 경로까지 처리하려면 [매칭 조건](https://code.claude.com/docs/en/hooks)을 조정해야 한다. 포맷터 자체가 실패한 경우의 처리도 함께 정해 두어야 한다.
+```json
+{"hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": {"file_path": ".../session.py", ...}}
+```
 
-Hook의 오류나 필요한 결과는 다음 모델 호출에 전달할 수 있다. 반복 작업은 이벤트에 연결된 코드가 처리하고, 모델은 돌아온 결과를 바탕으로 후속 작업을 판단하게 된다.
+이렇게 정해진 순간에 Harness가 실행하는 명령을 [Hook](https://code.claude.com/docs/en/hooks-guide)이라고 한다.
 
-이제 판단이 필요한 부분은 모델에, 반복해서 같은 조건을 처리하는 부분은 코드에 둘 수 있다. 앞에서 살펴본 구성들이 실제 코딩 도구의 한 번의 작업 안에서는 어떻게 맞물리는지 돌아보자.
+그렇다면 이제 파일이 바뀔 때마다 빠짐없이 기록된다고 봐도 될까?  
+같은 설정에서 모델에게 `Bash`만 주고 실행하자, `session.py`는 고쳐졌지만 `hook.log`는 만들어지지 않았다. 모델이 `Edit` 대신 `Bash`로 파일을 고치는 스크립트를 실행했기 때문이다.
 
----
-
-## Codex와 Claude Code의 작업을 처음부터 따라가 보기
-
-다시 처음의 요청을 Codex CLI나 Claude Code에 입력했다고 가정하자.
-
-> 이슈 #42에 적힌 재현 조건을 확인하고, 실패하는 로그인 테스트를 고쳐줘.
-
-프로젝트에는 앞에서 만든 로그인 조사 Skill이 있고, 이슈 조회 MCP 서버도 연결돼 있다고 하자. Claude Code의 경우 파일 편집 뒤에 포맷터를 실행하는 command hook까지 설정돼 있다.
-
-![요청과 지침이 모델에 입력되고 이슈 조회, 테스트 실행, 파일 수정, Hook, 재검증을 거쳐 결과가 보고되는 작업 흐름](images/coding-task-flow.svg)
-
-*모델의 선택과 Harness의 실행 처리를 한 작업에 대응시킨 예시.*
-
-### 요청과 지침이 모델의 입력으로 들어간다
-
-처음에는 사용자의 요청과 프로젝트 지침, 사용할 수 있는 도구 정보가 준비된다. Codex의 `AGENTS.md`, Claude Code의 `CLAUDE.md`에서 테스트 명령과 수정 규칙을 전달할 수 있고, 이번 작업에 해당하는 Skill의 절차를 읽으면 그 내용도 이후 판단의 자료가 된다. 어떤 파일을 언제 읽고 어느 지침을 적용하는지는 각 제품의 규칙을 따른다.
-
-이 입력을 받은 **모델**은 필요한 정보를 판단한다. 이슈의 재현 조건이 아직 없으므로 `get_issue`를 요청할 수 있다.
-
-### 선택한 도구가 실행되고 결과가 돌아온다
-
-**Harness의 실행 경로**는 도구 요청을 받아 허용 여부를 확인하고, 연결된 MCP Client를 통해 해당 Server에 호출을 전달한다. Server는 기존 서비스에서 이슈 #42를 조회해 반환한다. 이 결과가 컨텍스트에 들어간 뒤 모델을 다시 호출하면, 모델은 이제 재현 조건을 바탕으로 테스트 명령을 선택할 수 있다.
-
-선택된 테스트 명령은 로컬 실행 환경의 명령 실행 도구가 수행한다. 실패 결과가 돌아오면 Harness는 호출과 결과를 연결해 기록하고 다음 입력에 반영한다.
-
-### 실패를 본 모델이 다음 행동을 바꾼다
-
-테스트 결과가 `expected 401, actual 200`이었다면, 모델은 세션 처리 코드를 읽거나 테스트의 시간 설정을 확인할 수 있다. 파일을 읽은 결과도 다시 입력으로 들어오며, 모델은 새로 얻은 정보에 따라 수정할 위치를 고른다.
-
-이처럼 목표를 두고 관찰 결과에 따라 다음 행동을 선택하는 전체 동작이 앞서 설명한 **Agent의 동작**이다. 테스트 실패를 확인한 뒤 조사할 파일을 고르고, 그 코드에 근거해 수정을 요청하는 과정에서 모델이 작업의 경로를 바꾸고 있다.
-
-작업 중 로그가 길어지면 Harness는 다음 호출에 남길 내용을 관리한다. 사용자가 중간에 수정 범위를 바꾸면 새 지시를 반영한다. 모델의 판단은 매번 제공된 컨텍스트 안에서 이루어지므로, 이 주변 처리가 이어지는 조사에도 영향을 준다.
-
-### 파일 수정 뒤에는 설정된 처리가 연결된다
-
-모델이 수정 내용을 요청하면 편집 도구가 파일에 반영한다. 앞의 Claude Code 설정에서는 해당 편집 도구가 성공한 뒤 `PostToolUse` Hook이 포맷터 스크립트를 실행한다.
-
-수정 뒤에 테스트를 다시 실행할지, 실패가 남았다면 어디를 더 조사할지는 이어지는 모델 호출에서 판단할 수 있다. 만약 특정 검사를 반드시 통과해야만 완료하도록 만들고 싶다면, 그 조건은 적절한 Workflow나 종료 검사 코드에 연결해야 한다. Skill에 “검증하라”고 적는 것과 코드가 완료 조건을 검사하는 것은 앞에서 본 차이다.
-
-### 확인한 결과를 바탕으로 작업을 마친다
-
-테스트가 통과하고 필요한 검증을 마쳤다면 모델은 변경 내용과 확인한 결과를 정리해 답변할 수 있다. 반대로 실행 한도에 도달하거나 사용자 입력이 더 필요하면 성공과 다른 이유로 멈출 수 있다. Harness는 이 종료를 처리하고, 사용자에게는 무엇을 확인했고 무엇이 남았는지가 전달돼야 한다.
-
-처음의 한 문장 뒤에는 이런 과정이 이어진다. 모델이 응답을 생성할 때 필요한 행동을 선택하고, 실행 프로그램이 그 응답을 도구 호출로 처리한다. 돌아온 결과가 다음 판단의 입력이 되고, 이 반복을 유지하는 Harness 안에서 필요한 Skill·MCP 연결·Hook이 각자의 역할을 수행한다.
+즉, 이 Hook이 보장하는 것은 파일이 바뀌는 순간이 아니라 `Edit`이나 `Write`가 실행되는 순간이다. 꼭 지켜야 하는 일을 Hook으로 옮길 때는 모델이 다른 도구로 같은 일을 할 수 있는지도 함께 확인해야 한다.
 
 ---
 
-## 마치며
+## 결론
 
-처음에는 텍스트로 답하던 AI가 파일을 고치고 테스트까지 실행한다는 점이 의문이었다. 그 사이에는 모델의 호출 요청을 실제 함수로 연결하는 코드가 있었고, 한 번 실행한 뒤에는 결과를 다시 모델에 전달하는 과정이 있었다.
+처음의 의문으로 돌아가 보면, 채팅창과 Claude Code의 차이는 모델이 쓴 글을 누가 받아서 움직이느냐에 있었다.  
+채팅창에서는 사람이 답변을 읽고 실행한 뒤 결과를 붙여 넣었고, Claude Code에서는 Harness가 그 일을 대신한다.
 
-이 글에서 살펴본 **Agent는 모델이 주어진 목표와 관찰 결과를 바탕으로 다음 행동과 도구 사용을 선택하며 작업을 이어가는 시스템이다.** **Harness는 그 작업이 이어지도록 모델 호출, 도구 실행, 컨텍스트와 상태, 실행 제약과 종료 처리를 연결하고 관리하는 실행 기반이다.**
+나머지 용어도 이 반복의 어느 자리에 있는지로 정리할 수 있다.
 
-이 구조를 알고 나면 같은 모델을 사용하면서도 지침을 추가하거나 도구를 연결했을 때 작업 방식이 달라지는 이유를 이해할 수 있다. 모델에 어떤 정보와 선택지를 제공하고, 선택된 행동을 어떻게 실행하며, 그 결과를 다음 판단에 어떻게 남기는지가 달라지기 때문이다.
+| 용어 | 맡은 자리 | 실험에서 확인한 것 |
+| --- | --- | --- |
+| Tool | 모델이 요청할 수 있는 기능 | 도구를 빼자 답변만 했다 |
+| Agent | 결과를 보고 모델이 다음 행동을 정하는 방식 | `pytest`가 없자 `unittest`로 바꿨다 |
+| Harness | 요청을 실행하고 권한과 대화를 관리하는 프로그램 | 허락하지 않은 수정을 막았다 |
+| Skill | 필요할 때 대화에 넣는 작업 설명서 | 고치기 전에 실패부터 확인했다 |
+| MCP | 바깥의 도구를 연결하는 공통 규약 | 이슈에만 있던 30초를 반영했다 |
+| Hook | 정해진 순간에 Harness가 실행하는 명령 | `Edit`에는 실행되고 `Bash`에는 실행되지 않았다 |
 
-앞으로 AI 도구의 새로운 기능을 보더라도 이 흐름 안에서 위치를 찾아볼 수 있다. 작업 방법을 알려 주는 것인지, 실제로 할 수 있는 일을 늘리는 것인지, 특정 조건에서 실행을 제어하는 것인지 살펴보면 그 기능이 필요한 이유도 함께 드러난다.
+실험 내내 모델은 바꾸지 않았다. 달라진 것은 어떤 도구를 주고, 무엇을 읽히고, 무엇을 막았는지였다.  
+따라서 AI에게 맡긴 작업이 기대와 다르게 끝났다면, 더 좋은 모델로 바꾸기 전에 그 모델이 무엇을 할 수 있었고 무엇을 읽었는지부터 기록에서 확인해 보는 것이 좋다고 생각한다.
 
 ---
 
 > 참고자료  
-> https://developers.openai.com/api/docs/guides/function-calling  
+> https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works  
 > https://www.anthropic.com/engineering/building-effective-agents  
-> https://arxiv.org/abs/2210.03629  
-> https://developers.openai.com/blog/codex-as-a-platform  
 > https://code.claude.com/docs/en/how-claude-code-works  
-> https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents  
+> https://code.claude.com/docs/en/skills  
 > https://agentskills.io/specification  
-> https://learn.chatgpt.com/docs/build-skills  
-> https://learn.chatgpt.com/docs/agent-configuration/agents-md  
-> https://code.claude.com/docs/en/memory  
 > https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture  
-> https://code.claude.com/docs/en/hooks-guide#auto-format-code-after-edits  
-> https://code.claude.com/docs/en/hooks  
+> https://code.claude.com/docs/en/hooks-guide  
