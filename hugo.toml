@@ -84,3 +84,6 @@ url = "https://github.com/KMINGON"
 
 [taxonomies]
   tag = "tags"
+
+[markup.highlight]
+  noClasses = false  # 코드 색을 assets/css/custom.css에서 정한다

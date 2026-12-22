@@ -134,3 +134,31 @@
     scrollbar-width: thin;
   }
 }
+
+/* 코드 박스: docs.mingon.dev와 같은 색과 간격. 색은 예약어·문자열·주석 셋만 쓴다 */
+.post__content {
+  --code-block: #2d2d2d;
+  --code-text: #e6e6e3;
+  --code-keyword: #9dbde0;
+  --code-string: #dccb8a;
+  --code-comment: #a5aaa0;
+}
+.theme--dark .post__content { --code-block: #0d161c; }
+/* html.theme--* 를 붙여야 테마의 밝기별 pre 배경보다 우선한다 */
+html:is(.theme--light, .theme--dark) .post .post__content pre {
+  padding: 12px 18px;
+  border: 0;
+  background-color: var(--code-block);
+  color: var(--code-text);
+  scrollbar-color: #777 transparent;
+  scrollbar-width: thin;
+}
+.post__content pre code { font: 14px/1.65 Consolas, 'SFMono-Regular', 'D2Coding', monospace; }
+.post__content .chroma span { color: inherit; background: none; font-style: normal; font-weight: inherit; }
+/* .nt는 HTML 태그와 JSON 키, .language-http .n은 헤더 이름 */
+.post__content .chroma :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .nt),
+.post__content .chroma .language-http .n { color: var(--code-keyword); }
+.post__content .chroma :is(.s, .sa, .sb, .sc, .dl, .sd, .s2, .se, .sh, .si, .sx, .sr, .s1, .ss) { color: var(--code-string); }
+.post__content .chroma :is(.c, .ch, .cm, .c1, .cs, .cp, .cpf) { color: var(--code-comment); }
+.post__content .chroma .gd { color: #f08bab; }
+.post__content .chroma .gi { color: #a9d3a0; }
