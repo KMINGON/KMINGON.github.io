@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="325" viewBox="0 0 860 325" role="img" aria-labelledby="title desc">
+<title id="title">같은 주소가 가입 검사, mail 라이브러리, 메일 서버에서 읽히는 모습</title><desc id="desc">가입 검사와 mail 라이브러리는 도메인을 company.example로 읽지만, 디코딩으로 생긴 닫는 꺾쇠 때문에 메일 서버는 reader@outside.example을 수신자로 읽는다.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#657183"/></marker></defs>
+<rect width="860" height="325" fill="#ffffff"/>
+<g font-family="Malgun Gothic, Noto Sans KR, sans-serif">
+<text x="20" y="50" text-anchor="start" font-size="18" fill="#243347" font-weight="700">가입 검사</text>
+<text x="235" y="50" textLength="420" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#384454" font-weight="400">=?x?q?reader=40outside.example=3e=00?=foo@</text>
+<rect x="657" y="28" width="156" height="32" rx="5" fill="#edf4fb" stroke="#416b96" stroke-width="1.6"/>
+<text x="660" y="50" textLength="150" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#2b5784" font-weight="700">company.example</text>
+<text x="235" y="84" text-anchor="start" font-size="14" fill="#2b5784" font-weight="400">회사 도메인이므로 통과</text>
+<path d="M95 66 L95 128" stroke="#657183" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="112" y="102.0" text-anchor="start" font-size="14" fill="#384454" font-weight="400">디코딩</text>
+<text x="20" y="158" text-anchor="start" font-size="18" fill="#243347" font-weight="700">mail 라이브러리</text>
+<text x="235" y="158" textLength="290" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#384454" font-weight="400">reader@outside.example&gt;\0foo@</text>
+<rect x="527" y="136" width="156" height="32" rx="5" fill="#edf4fb" stroke="#416b96" stroke-width="1.6"/>
+<text x="530" y="158" textLength="150" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#2b5784" font-weight="700">company.example</text>
+<text x="235" y="192" text-anchor="start" font-size="14" fill="#2b5784" font-weight="400">없던 @와 &gt;가 생겼지만 도메인은 여전히 company.example</text>
+<path d="M95 174 L95 236" stroke="#657183" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+<text x="112" y="210.0" text-anchor="start" font-size="14" fill="#384454" font-weight="400">RCPT TO로 전송</text>
+<text x="20" y="266" text-anchor="start" font-size="18" fill="#243347" font-weight="700">메일 서버</text>
+<text x="235" y="266" textLength="90" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#384454" font-weight="400">RCPT TO:&lt;</text>
+<rect x="327" y="244" width="226" height="32" rx="5" fill="#fdeeee" stroke="#b0484c" stroke-width="1.6"/>
+<text x="330" y="266" textLength="220" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#b0484c" font-weight="700">reader@outside.example</text>
+<text x="555" y="266" textLength="10" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#384454" font-weight="400">&gt;</text>
+<text x="565" y="266" textLength="220" lengthAdjust="spacingAndGlyphs" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="16.5" fill="#9aa3af" font-weight="400">\0foo@company.example&gt;</text>
+<text x="235" y="300" text-anchor="start" font-size="14" fill="#b0484c" font-weight="400">&gt; 앞까지를 주소로 읽어 외부로 배달</text>
+</g></svg>
