@@ -162,3 +162,6 @@ html:is(.theme--light, .theme--dark) .post .post__content pre {
 .post__content .chroma :is(.c, .ch, .cm, .c1, .cs, .cp, .cpf) { color: var(--code-comment); }
 .post__content .chroma .gd { color: #f08bab; }
 .post__content .chroma .gi { color: #a9d3a0; }
+
+/* 화면보다 넓은 표는 틀(layouts/_markup/render-table.html) 안에서만 가로로 스크롤한다 */
+.table-scroll { overflow-x: auto; }
