@@ -7,6 +7,11 @@
   font-size: 0.9em;
 }
 
+/* 띄어쓰기 없이 긴 코드나 URL이 휴대폰 화면을 넘지 않게 한다. */
+.post__content {
+  overflow-wrap: break-word;
+}
+
 /* 참고자료의 긴 URL이 작은 화면에서 인용 블록 밖으로 넘치지 않게 한다. */
 .post__content blockquote a {
   overflow-wrap: anywhere;

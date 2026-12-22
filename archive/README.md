@@ -19,6 +19,9 @@ archive/
 │   └── wargame-write-up/
 │       ├── index.md
 │       └── images/
+├── content/note/security-learning-resources/
+│   ├── index.md
+│   └── images/
 └── static/review/1/  → 복원 시 이전 이미지 URL을 유지할 호환용 파일
 ```
 
@@ -29,6 +32,7 @@ archive/
 | `content/rookies/` | SK Shieldus Rookies 과정 관련 글 4편 (Wargame Write-Up, 최종 프로젝트 1~3주차 회고) | 교육과정 관련 글은 블로그 주제에서 제외 |
 | `content/rookies/wargame-write-up/images/` | Wargame Write-Up 전용 이미지 13개 | 본문과 함께 관리 |
 | `static/review/1/` | 위 이미지의 이전 경로 복사본 | 복원 시 기존 이미지 URL 유지 |
+| `content/note/security-learning-resources/` | 취약점 학습을 위한 보안 리소스 정리 (2025-11-27 글) | 오래된 소개 글이고 직접 써 본 경험이 담겨 있지 않음. 오타와 VulnHub·Vulhub 혼동을 고친 판으로 보관 |
 
 ## 복원 방법
 
