@@ -100,10 +100,10 @@ CSP(Content Security Policy)의 script-src 설정은 nonce와 strict-dynamic 옵
 - [W3C HTML5 - 4.11 Scripting](https://www.w3.org/TR/2014/REC-html5-20141028/scripting-1.html)
 - [HTML Stadard - 4.12.1.1 Processing model](https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element)
 
-명세에 따르면 스크립트 실행에는 다음 두 조건이 중요하다.
+명세에 따르면 스크립트 실행에는 다음 두 가지가 중요하다.
 
-1. parser가 삽입한 script여야 한다.
-2. 아직 실행되지 않은 script여야 한다.
+1. 아직 실행되지 않은 script인가?
+2. parser가 삽입한 script인가?
 
 이 과정에서 parser-inserted, was-parser-inserted, already started 등의 상태 플래그가 사용된다.
 
@@ -115,9 +115,10 @@ HTML 파서에 의해 삽입된 `<script>` 요소는 `parser document` 상태가
 
 ### was-parser-inserted 플래그
 
-`was-parser-inserted`는 원래의 `parser-inserted` 값을 복사한 것으로,
+`was-parser-inserted`는 실행 준비 단계에 들어갈 때 원래의 `parser-inserted` 값을 옮겨 둔 것으로,
 파서에 의해 삽입된 스크립트가 비어있거나 실행에 실패했을 때,
-후에 수정되어 실행될 가능성을 보존하기 위한 장치이다.  
+후에 수정되어 실행될 가능성을 보존하기 위한 장치이다.
+값을 옮긴 뒤 원래의 `parser-inserted` 플래그는 해제된다.  
 즉, 한 번 파서가 삽입했지만 아직 실행되지 않은 스크립트는
 후에 내용이 바뀌면 실행될 수 있다.
 
@@ -125,6 +126,7 @@ HTML 파서에 의해 삽입된 `<script>` 요소는 `parser document` 상태가
 
 `already started`는 해당 `<script>`가 이미 prepare 또는 execute 단계에 진입했음을 표시한다.
 즉, 한 번 실행된 스크립트는 이 플래그가 설정되어 재실행되지 않는다.
+또한 `InnerHTML`로 삽입한 문자열에서 만들어진 `<script>`에는 처음부터 이 플래그가 설정된다.
 
 ### Children changed steps
 
@@ -177,8 +179,8 @@ HTML 파서에 의해 삽입된 `<script>` 요소는 `parser document` 상태가
 <pre id="name"></pre>
 ```
 
-`parser-inserted` 플래그가 없는 스크립트이므로,
-명세상 실행 준비 단계를 거치지 않아 실행되지 않는다.
+`InnerHTML`로 삽입한 문자열에서 만들어진 스크립트이므로 처음부터 `already started`가 설정되어 있고,
+명세상 실행 준비 단계에서 바로 종료되어 실행되지 않는다.
 
 ### 실험 2. 기존 `<script>` 내용 변경
 
@@ -226,12 +228,37 @@ Children changed steps에 따라 실행이 트리거된다.
 그러나 `InnerHTML`로 변경된 기존 `<script>`는
 “동적으로 생성된 스크립트”로 보기 애매하다.
 
-관련 명세에서는 이에 대한 명확한 정의를 찾기 어렵다.
-따라서 나는 다음과 같은 결론을 내렸다.
+처음에는 `nonce`를 가진 신뢰된 스크립트가 내용을 변경했으니,
+브라우저가 실행 컨텍스트를 신뢰된 스크립트의 맥락으로 처리했을 것이라고 추측했다.
 
-`nonce`를 가진 신뢰된 스크립트가 `InnerHTML`을 통해
-기존 `<script>`의 Children changed steps을 트리거했고,
-이 과정에서 브라우저는 실행 컨텍스트를 신뢰된 스크립트의 맥락으로 처리했을 가능성이 높다.
+그러나 [CSP Level 3 - 6.7.3.3 Does element match source list for type and source?](https://www.w3.org/TR/CSP3/#match-element-to-source-list)를 확인해 보니 기준은 훨씬 단순했다.
+`strict-dynamic`이 설정되어 있으면, `parser-inserted`가 아닌 인라인 `<script>`는 실행이 허용된다.
+
+그렇다면 또 이상한 점이 생긴다.
+`name`은 HTML에 처음부터 적혀 있던, 파서가 삽입한 스크립트이다. 이 기준대로라면 오히려 차단되어야 하지 않을까?
+
+답은 앞에서 본 `was-parser-inserted`에 있었다.
+파서가 `<script id="name"></script>`의 실행을 준비할 때 `parser-inserted` 플래그는 먼저 해제된다.
+내용이 있는 스크립트라면 이후 단계에서 플래그가 다시 설정되지만, `name`은 내용이 비어 있어 그 전에 준비 과정이 끝나 버린다.
+
+즉, `name`은 파서가 삽입했지만 `parser-inserted` 플래그는 없는 스크립트로 남아 있었고,
+내용이 채워져 CSP 검사를 받는 시점에는 `createElement()`로 만든 스크립트와 똑같이 허용된다.
+실제로 같은 코드에서 `strict-dynamic`을 빼고 `nonce`만 남기면 CSP에 의해 차단된다.
+
+---
+
+## 결론
+
+처음의 두 의문은 별개의 문제로 보였지만, 답은 모두 `<script id="name"></script>`가 비어 있었다는 점에서 나왔다.
+
+비어 있었기 때문에 `already started`가 설정되지 않아 나중에 내용을 채워도 실행될 수 있었고,
+`parser-inserted` 플래그도 해제된 채로 남아 `strict-dynamic`의 신뢰까지 받을 수 있었다.
+
+`InnerHTML`로 삽입한 `<script>`는 실행되지 않는다고 흔히 알려져 있고, 실험 1의 결과도 그랬다.
+하지만 값이 들어가는 위치가 비어 있는 `<script>` 안이라면 결과는 완전히 달라진다.
+
+따라서 `nonce`와 `strict-dynamic`이 적용된 페이지에서 DOM XSS를 찾을 때도, `InnerHTML`이 쓰였다는 것만 보고 넘어가기보다
+그 값이 어떤 요소에, 어떤 상태일 때 들어가는지까지 확인해 볼 필요가 있다고 생각한다.
 
 ---
 
@@ -240,5 +267,5 @@ Children changed steps에 따라 실행이 트리거된다.
 > https://content-security-policy.com/strict-dynamic/
 > [https://github.com/cure53/XSSChallengeWiki/wiki/H5SC-Minichallenge-3:-%22Sh*t,-it%27s-CSP!%22#107-bytes](https://github.com/cure53/XSSChallengeWiki/wiki/H5SC-Minichallenge-3:-%22Sh*t,-it%27s-CSP!%22#107-bytes)
 > https://html.spec.whatwg.org/#parser-inserted
-> https://www.w3.org/TR/CSP3/#strict-dynamic-usage
+> https://www.w3.org/TR/CSP3/#match-element-to-source-list
 > https://www.w3.org/TR/2014/REC-html5-20141028/scripting-1.html
