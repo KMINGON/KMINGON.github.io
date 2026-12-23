@@ -95,5 +95,3 @@ Content-Type: image/png
 `.php`는 차단되어 있었지만, 업로드한 `.htaccess`가 다른 확장자의 처리 방식을 바꿀 수 있었다. 이 랩의 Apache 설정에서는 `AddType` 지시문이 적용되어 `.file`이 PHP로 실행됐다.
 
 이 방식이 성립하려면 해당 디렉터리에서 `.htaccess`의 지시문이 허용되고 PHP 처리기가 연결되어 있어야 한다. 대응에서는 필요한 파일 형식만 허용하고, 업로드한 설정 파일로 실행 정책이 바뀌지 않도록 서버 설정을 제한한다.
-
-유형별 원리와 다른 실습은 [File Upload Lab](/lab/portswigger-file-upload/)에 정리했다.

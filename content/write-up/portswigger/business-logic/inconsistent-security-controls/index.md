@@ -54,4 +54,4 @@ tags = ["Business Logic", "Email Verification", "Access Control", "PortSwigger",
 
 회원가입 때 확인한 것은 최초 이메일의 소유권이다. 이후 이메일이 바뀌면 그 인증 결과를 새 주소에 그대로 적용할 수 없다. 이 랩은 변경된 주소를 다시 검증하지 않으면서 그 도메인을 권한 판단에 사용했다.
 
-이메일 변경은 새 주소의 인증이 끝나야 반영하고, 직원 권한도 확인된 신원에 따라 관리해야 한다. 유형별 원리와 다른 실습은 [Business Logic Lab](/lab/portswigger-business-logic/)에 정리했다.
+이메일 변경은 새 주소의 인증이 끝나야 반영하고, 직원 권한도 확인된 신원에 따라 관리해야 한다.

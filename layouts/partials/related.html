@@ -1,0 +1,7 @@
+{{- /* 풀이 본문 아래에 같은 토픽의 Lab을 보여 준다 (테마의 관련 글 자리를 사용) */ -}}
+{{- if eq .Section "write-up" -}}
+  {{- with site.GetPage (printf "/lab/portswigger-%s" (path.Base .CurrentSection.Path)) -}}
+    <hr />
+    <p>다른 문제와 비교: <a href="{{ .RelPermalink }}">{{ .Title }}</a></p>
+  {{- end -}}
+{{- end -}}

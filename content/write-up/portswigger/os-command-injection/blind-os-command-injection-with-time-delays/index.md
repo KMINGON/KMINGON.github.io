@@ -54,5 +54,3 @@ csrf=hk9PLPAqJaxJ1km5KMa7y2hrWnXtZApE&name=test&email=hacker%40evil-user.net;sle
 명령의 출력이 보이지 않아도 실행에 걸리는 시간은 응답에 남을 수 있다. 이 랩에서는 `email`에 들어간 `sleep 10`이 응답을 지연시키면서 명령 실행을 확인하는 기준이 됐다.
 
 시간을 근거로 진단할 때는 정상 요청의 지연과 비교하고, 같은 조건에서 반복되는지 확인해야 한다. 서버 부하나 네트워크 지연을 분리해야 입력한 명령과 응답 시간 사이의 관계를 판단할 수 있다.
-
-유형별 원리와 다른 실습은 [OS Command Injection Lab](/lab/portswigger-os-command-injection/)에 정리했다.

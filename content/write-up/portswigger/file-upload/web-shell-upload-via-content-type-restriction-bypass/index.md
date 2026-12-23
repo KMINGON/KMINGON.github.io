@@ -77,5 +77,3 @@ Ci8TJSbCLoRDNbY9Ubf6uOsNlMncRJVT
 파일 부분의 `Content-Type`은 클라이언트가 지정하는 값이다. 서버가 `image/png`라는 선언을 그대로 신뢰하면서 PHP 코드가 검증을 통과했고, 저장된 `.php` 파일은 이후 요청에서 실행됐다.
 
 대응에서는 서버가 파일 내용을 검사하고 허용한 형식과 대조해야 한다. 여기에 업로드 디렉터리의 실행 제한을 적용하면, 파일 타입 검증에 결함이 생겨도 곧바로 코드 실행으로 이어지는 경로를 줄일 수 있다.
-
-유형별 원리와 다른 실습은 [File Upload Lab](/lab/portswigger-file-upload/)에 정리했다.
