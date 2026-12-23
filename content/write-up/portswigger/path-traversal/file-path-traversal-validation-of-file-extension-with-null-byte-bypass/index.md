@@ -68,7 +68,7 @@ Host: <lab-id>.web-security-academy.net
 
 ## 정리
 
-앞선 랩들과 마찬가지로 이 랩의 우회도 **검증한 값과 사용한 값이 다르다**는 한 문장으로 요약된다. 다만 그 차이를 만든 원인이 인코딩이나 치환이 아니라 두 계층의 문자열 표현 차이라는 점이 다르다. Java의 `String`이나 PHP의 문자열은 길이를 함께 들고 다니므로 `\0`은 그저 값이 0인 한 문자지만, 그 문자열이 파일 API를 거쳐 커널로 내려가면 `\0`을 만나는 순간 경로가 끝난다. 애플리케이션이 본 문자열의 뒷부분이 커널에게는 존재하지 않는 것이다.
+[이중 인코딩](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-traversal-sequences-stripped-with-superfluous-url-decode/), [접두 검증](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-validation-of-start-of-path/) 랩과 마찬가지로 이 랩의 우회도 **검증한 값과 사용한 값이 다르다**는 한 문장으로 요약된다. 다만 그 차이를 만든 원인이 인코딩이나 치환이 아니라 두 계층의 문자열 표현 차이라는 점이 다르다. Java의 `String`이나 PHP의 문자열은 길이를 함께 들고 다니므로 `\0`은 그저 값이 0인 한 문자지만, 그 문자열이 파일 API를 거쳐 커널로 내려가면 `\0`을 만나는 순간 경로가 끝난다. 애플리케이션이 본 문자열의 뒷부분이 커널에게는 존재하지 않는 것이다.
 
 이 결함은 런타임에 의존한다. PHP는 5.3.4에서, Java는 7u40에서 경로에 null 바이트가 포함되면 예외를 던지도록 바뀌었기 때문에 현대 환경에서 그대로 재현되는 경우는 드물다. 다만 다음 조건에서는 여전히 유효하므로 진단 시 후보에서 제외할 이유는 없다.
 

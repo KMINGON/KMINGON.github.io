@@ -41,7 +41,7 @@ Set-Cookie: session=<session>; Expires=Fri, 31 Jul 2026 04:30:10 UTC; Secure; Ht
 X-Frame-Options: SAMEORIGIN
 ```
 
-Chrome은 `SameSite`가 명시되지 않은 쿠키에 기본적으로 `Lax`를 적용한다. `Lax`는 교차 사이트 요청 중 **최상위 탐색(top-level navigation)으로 발생하는 GET 요청에만** 쿠키를 첨부하므로, 앞선 랩들에서 사용한 폼 자동 제출(`POST`)에는 쿠키가 실리지 않는다.
+Chrome은 `SameSite`가 명시되지 않은 쿠키에 기본적으로 `Lax`를 적용한다. `Lax`는 교차 사이트 요청 중 **최상위 탐색(top-level navigation)으로 발생하는 GET 요청에만** 쿠키를 첨부하므로, [앞선 랩들](/write-up/portswigger/csrf/write-up-portswigger---csrf-vulnerability-with-no-defenses/)에서 사용한 폼 자동 제출(`POST`)에는 쿠키가 실리지 않는다.
 
 그렇다면 `GET`으로 보내면 되지만, 이메일 변경 엔드포인트는 `POST`를 요구한다. 문제 제목이 가리키는 메서드 오버라이드를 시도한다. 일부 프레임워크는 `_method` 파라미터로 실제 처리 메서드를 지정할 수 있게 해 두는데, 이 애플리케이션도 이를 지원한다.
 

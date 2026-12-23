@@ -22,7 +22,7 @@ Tracking Cookie 값이 SQL 쿼리에 사용되며, 이 지점에 Blind SQL Injec
 
 ### SQL Injection 진단
 
-앞선 랩과 동일하게 `'||pg_sleep(5)--` 를 삽입하면 응답이 지연되는 것을 확인할 수 있다.  
+[앞선 랩](/write-up/portswigger/sql-injection/write-up-portswigger---blind-sql-injection-with-time-delays/)과 동일하게 `'||pg_sleep(5)--` 를 삽입하면 응답이 지연되는 것을 확인할 수 있다.  
 이제 조건식의 참·거짓에 따라 지연 여부가 달라지도록 `CASE` 구문을 구성한다.
 
 ```sql
@@ -96,5 +96,5 @@ Extracted Value: 9d40kdz9811hgu4yj63b
 
 ## 정리
 
-Time-Based Blind SQL Injection은 앞선 conditional responses·errors 랩과 데이터를 추론하는 원리가 동일하며, 참·거짓을 판별하는 신호가 "응답 시간"이라는 점만 다르다. 조건이 참일 때만 지연을 거는 `CASE WHEN ... THEN pg_sleep(N)` 구문으로 각 비트를 판별한다.  
+Time-Based Blind SQL Injection은 앞선 [conditional responses](/write-up/portswigger/sql-injection/write-up-portswigger---blind-sql-injection-with-conditional-responses/)·[errors](/write-up/portswigger/sql-injection/write-up-portswigger---blind-sql-injection-with-conditional-errors/) 랩과 데이터를 추론하는 원리가 동일하며, 참·거짓을 판별하는 신호가 "응답 시간"이라는 점만 다르다. 조건이 참일 때만 지연을 거는 `CASE WHEN ... THEN pg_sleep(N)` 구문으로 각 비트를 판별한다.  
 다만 시간 기반 공격은 네트워크 지연과 서버 부하에 민감해 오탐이 발생하기 쉽다. 따라서 기본 왕복 지연을 먼저 측정하고, 그에 맞춰 지연 시간과 판정 임계값을 적절히 설정하는 것이 신뢰성의 핵심이다. Blind 기법 중 가장 느리고 불안정하지만, 응답 내용·오류·시간 중 시간 외에는 어떤 신호도 없을 때 사용할 수 있는 방법이다.

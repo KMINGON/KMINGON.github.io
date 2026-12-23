@@ -25,7 +25,7 @@ tags = ["Access Control", "IDOR", "Information Disclosure", "PortSwigger", "Appr
 
 ![image.png](images/2.png)
 
-이때 계정 페이지 요청은 `/my-account?id=fff59b90-2d60-448a-b91f-3e4042a3dcca` 형태로, 앞선 랩의 사용자명 대신 **GUID(UUID v4)**를 식별자로 쓴다. 구조는 IDOR 그대로지만 `carlos`로 바꿔 넣을 값을 모른다는 점이 다르다. UUID v4는 122비트 난수라 대입으로 알아내는 것은 사실상 불가능하므로, **그 값이 어딘가에 노출된 지점**을 찾아야 한다.
+이때 계정 페이지 요청은 `/my-account?id=fff59b90-2d60-448a-b91f-3e4042a3dcca` 형태로, [앞선 랩](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter/)의 사용자명 대신 **GUID(UUID v4)**를 식별자로 쓴다. 구조는 IDOR 그대로지만 `carlos`로 바꿔 넣을 값을 모른다는 점이 다르다. UUID v4는 122비트 난수라 대입으로 알아내는 것은 사실상 불가능하므로, **그 값이 어딘가에 노출된 지점**을 찾아야 한다.
 
 사이트를 둘러보면 블로그 글 조회 페이지에서 작성자 계정 링크가 사용자 GUID를 그대로 담고 있다.
 

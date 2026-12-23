@@ -13,7 +13,7 @@ tags = ["SQL Injection", "Blind SQLi", "OAST", "PortSwigger", "Practitioner"]
 ## 문제 분석
 
 > **난이도**: `PRACTITIONER`  
-> **Lab**: [Blind SQL injection with out-of-band interaction](https://portswigger.net/web-security/sql-injection/blind/lab-out-of-band-interaction)
+> **Lab**: [Blind SQL injection with out-of-band interaction](https://portswigger.net/web-security/sql-injection/blind/lab-out-of-band)
 
 > ![image.png](images/1.png)
 

@@ -24,7 +24,7 @@ Tracking Cookie 값이 SQL 쿼리에 사용되며, 이 지점에 Blind SQL Injec
 
 ## 익스플로잇
 
-앞선 랩들이 대부분 PostgreSQL이었으므로, PostgreSQL의 지연 함수 `pg_sleep` 을 사용해 지연 구문을 구성한다.
+[앞선 랩들](/write-up/portswigger/sql-injection/write-up-portswigger---visible-error-based-sql-injection/)이 대부분 PostgreSQL이었으므로, PostgreSQL의 지연 함수 `pg_sleep` 을 사용해 지연 구문을 구성한다.
 
 ```sql
 '||pg_sleep(10)--

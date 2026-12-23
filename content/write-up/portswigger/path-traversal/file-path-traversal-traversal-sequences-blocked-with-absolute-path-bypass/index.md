@@ -28,7 +28,7 @@ GET /image?filename=6.jpg HTTP/2
 Host: <lab-id>.web-security-academy.net
 ```
 
-앞선 랩과 동일한 구조이지만 이번에는 `../`가 차단된다. 여기서 필터가 무엇을 보고 있는지를 먼저 좁혀야 한다. 경로를 벗어나는 방법이 `../` 하나뿐인 것은 아니기 때문이다.
+[앞선 랩](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-simple-case/)과 동일한 구조이지만 이번에는 `../`가 차단된다. 여기서 필터가 무엇을 보고 있는지를 먼저 좁혀야 한다. 경로를 벗어나는 방법이 `../` 하나뿐인 것은 아니기 때문이다.
 
 | 경로 이탈 수단 | 필요한 조건 | 차단 여부 |
 | --- | --- | --- |

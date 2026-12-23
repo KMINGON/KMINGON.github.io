@@ -18,7 +18,7 @@ tags = ["SQL Injection", "UNION-Based", "PortSwigger", "Practitioner"]
 > ![image.png](images/1.png)
 
 Product Category Filter에 SQL Injection이 존재한다.  
-이전 랩에서 사용한 컬럼 수 파악 기법으로 컬럼 개수를 확인한 뒤, 문자열 데이터와 호환되는 컬럼을 찾아 문제에서 제시한 문자열 `vg2fCI` 를 응답에 표시하면 문제가 해결된다. 제시되는 문자열은 랩 인스턴스마다 다르게 부여된다.
+[이전 랩](/write-up/portswigger/sql-injection/write-up-portswigger---sql-injection-union-attack-determining-the-number-of-columns-returned-by-the-query/)에서 사용한 컬럼 수 파악 기법으로 컬럼 개수를 확인한 뒤, 문자열 데이터와 호환되는 컬럼을 찾아 문제에서 제시한 문자열 `vg2fCI` 를 응답에 표시하면 문제가 해결된다. 제시되는 문자열은 랩 인스턴스마다 다르게 부여된다.
 
 ### SQL Injection 진단
 

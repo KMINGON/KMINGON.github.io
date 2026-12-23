@@ -18,7 +18,7 @@ tags = ["SQL Injection", "Blind SQLi", "OAST", "PortSwigger", "Practitioner"]
 > ![image.png](images/1.png)
 
 Tracking Cookie 값이 SQL 쿼리에 사용되며, 이 지점에 Blind SQL Injection 취약점이 존재한다.  
-앞선 랩에서 확인한 외부 도메인과의 상호작용(OAST)을 확장해, `users` 테이블의 `username`·`password` 값을 외부로 빼낸 뒤 administrator 계정으로 로그인하면 문제가 해결된다.
+[앞선 랩](/write-up/portswigger/sql-injection/write-up-portswigger---blind-sql-injection-with-out-of-band-interaction/)에서 확인한 외부 도메인과의 상호작용(OAST)을 확장해, `users` 테이블의 `username`·`password` 값을 외부로 빼낸 뒤 administrator 계정으로 로그인하면 문제가 해결된다.
 
 ---
 

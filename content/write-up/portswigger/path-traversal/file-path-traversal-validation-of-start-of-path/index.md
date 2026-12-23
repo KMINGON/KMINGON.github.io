@@ -21,7 +21,7 @@ tags = ["Path Traversal", "Filter Bypass", "Canonicalization", "PortSwigger", "P
 
 ### Path Traversal 진단
 
-이미지 요청 형태를 확인하면 앞선 랩들과 다르다.
+이미지 요청 형태를 확인하면 [앞선 랩들](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-simple-case/)과 다르다.
 
 ```http
 GET /image?filename=/var/www/images/59.jpg HTTP/2

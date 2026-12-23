@@ -21,7 +21,7 @@ tags = ["Access Control", "Authorization", "Forced Browsing", "Information Discl
 
 ### Access Control 진단
 
-앞선 랩과 달리 이번에는 경로가 관례적이지 않다. 먼저 `robots.txt`를 요청해 보면 존재하지 않는다. 메타데이터 파일에는 노출되어 있지 않다는 뜻이다.
+[앞선 랩](/write-up/portswigger/access-control/write-up-portswigger---unprotected-admin-functionality/)과 달리 이번에는 경로가 관례적이지 않다. 먼저 `robots.txt`를 요청해 보면 존재하지 않는다. 메타데이터 파일에는 노출되어 있지 않다는 뜻이다.
 
 문제에서 경로가 "애플리케이션 어딘가에 공개되어 있다"고 했으므로, 서버가 아니라 **클라이언트로 내려온 코드**를 의심한다. 페이지 HTML과 자바스크립트에서 `admin` 문자열을 검색한다.
 

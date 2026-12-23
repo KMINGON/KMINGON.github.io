@@ -22,7 +22,7 @@ Product Category Filter에 SQL Injection이 존재하며, 쿼리 결과가 응�
 
 ### SQL Injection 진단
 
-앞선 랩들과 마찬가지로 PostgreSQL로 추정하고, 먼저 컬럼 개수를 파악한다.
+[앞선 랩들](/write-up/portswigger/sql-injection/write-up-portswigger---sql-injection-union-attack-retrieving-data-from-other-tables/)과 마찬가지로 PostgreSQL로 추정하고, 먼저 컬럼 개수를 파악한다.
 
 ```sql
 ' ORDER BY 3--

@@ -21,7 +21,7 @@ tags = ["Access Control", "Privilege Escalation", "Mass Assignment", "PortSwigge
 
 ### Access Control 진단
 
-앞선 랩과 달리 이번에는 역할이 쿠키에 노출되어 있지 않다. 로그인 후 쿠키를 확인해도 `roleid`가 보이지 않으므로 서버 측에서 관리하는 값으로 보인다.
+[앞선 랩](/write-up/portswigger/access-control/write-up-portswigger---user-role-controlled-by-request-parameter/)과 달리 이번에는 역할이 쿠키에 노출되어 있지 않다. 로그인 후 쿠키를 확인해도 `roleid`가 보이지 않으므로 서버 측에서 관리하는 값으로 보인다.
 
 역할이 서버에 저장되어 있다면, **사용자 정보를 변경하는 요청의 응답**에서 그 구조를 엿볼 수 있다. 계정 페이지의 이메일 변경 기능을 사용해 요청을 보내고 응답을 확인한다.
 

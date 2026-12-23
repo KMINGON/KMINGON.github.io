@@ -28,7 +28,7 @@ GET /image?filename=8.jpg HTTP/2
 Host: <lab-id>.web-security-academy.net
 ```
 
-앞선 랩들에서 사용한 페이로드를 순서대로 시도한다.
+[상대경로](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-simple-case/)와 [중첩 시퀀스](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-traversal-sequences-stripped-non-recursively/) 랩에서 사용한 페이로드를 순서대로 시도한다.
 
 | 시도 | 결과 | 해석 |
 | --- | --- | --- |

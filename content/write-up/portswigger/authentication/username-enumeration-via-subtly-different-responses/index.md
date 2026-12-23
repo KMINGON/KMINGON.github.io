@@ -17,7 +17,7 @@ tags = ["Authentication", "Username Enumeration", "Brute Force", "PortSwigger", 
 
 > ![image.png](images/1.png)
 
-이 랩도 username 열거와 비밀번호 브루트포스에 취약하지만, 앞선 랩과 달리 응답 차이가 **한눈에 보이지 않는다.** [username 후보](https://portswigger.net/web-security/authentication/auth-lab-usernames)와 [password 후보](https://portswigger.net/web-security/authentication/auth-lab-passwords)를 이용해 유효 계정으로 로그인하면 문제가 해결된다.
+이 랩도 username 열거와 비밀번호 브루트포스에 취약하지만, [앞선 랩](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-different-responses/)과 달리 응답 차이가 **한눈에 보이지 않는다.** [username 후보](https://portswigger.net/web-security/authentication/auth-lab-usernames)와 [password 후보](https://portswigger.net/web-security/authentication/auth-lab-passwords)를 이용해 유효 계정으로 로그인하면 문제가 해결된다.
 
 ### Authentication 진단
 
