@@ -65,12 +65,6 @@ url = "https://github.com/KMINGON"
     weight = 45
 
   [[menu.main]]
-    name = "PLAYBOOK"
-    identifier = "playbook"
-    url = "/playbook/"
-    weight = 50
-
-  [[menu.main]]
     name = "WRITE-UP"
     identifier = "write-up"
     url = "/write-up/"

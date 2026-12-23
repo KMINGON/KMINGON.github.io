@@ -150,8 +150,6 @@ AddType application/x-httpd-php .file
 
 오류 메시지는 다음 시도를 고르는 단서다. 확장자 오류가 내용 오류로 바뀌면 첫 번째 검증을 넘어 다른 검사에 도달했을 가능성이 있다. 최종 판단은 저장된 이름·조회 경로·응답 본문을 묶어서 내린다.
 
-관찰한 결과별 다음 선택은 [File Upload Playbook](/playbook/file-upload/)에 정리했다.
-
 ---
 
 ## 대응 방안

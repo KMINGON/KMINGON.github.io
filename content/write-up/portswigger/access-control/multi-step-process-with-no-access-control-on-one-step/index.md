@@ -80,4 +80,4 @@ action=upgrade&confirmed=true&username=wiener
 
 이는 [메서드 기반 우회](/write-up/portswigger/access-control/write-up-portswigger---method-based-access-control-can-be-circumvented/) 랩과 마찬가지로 검증이 "행위" 아닌 "조건"에 걸린 문제다. 그쪽은 조건이 메서드였고, 이쪽은 조건이 "앞 단계를 거쳤을 것"이라는 암묵적 가정이다. 어느 쪽이든 공격자는 그 가정이 성립하지 않는 경로로 같은 행위에 도달한다.
 
-진단에서는 확인·완료·결제처럼 여러 단계로 나뉜 상태 변경 기능을 찾아, **마지막 단계 요청을 앞 단계 없이 단독으로** 보내 본다. 세션을 낮은 권한 계정 것으로 바꿔 각 단계가 개별적으로 권한을 검사하는지 확인한다. 방어는 프로세스의 **모든 단계에서** 권한과 진행 상태를 검증하는 것이다. 마지막 단계 하나라도 검사가 빠지면 그 앞의 모든 검사는 우회된다. 진단 흐름은 [Access Control Playbook](/playbook/playbook-access-control-%EC%A7%84%EB%8B%A8-cheat-sheet/)에 정리했다.
+진단에서는 확인·완료·결제처럼 여러 단계로 나뉜 상태 변경 기능을 찾아, **마지막 단계 요청을 앞 단계 없이 단독으로** 보내 본다. 세션을 낮은 권한 계정 것으로 바꿔 각 단계가 개별적으로 권한을 검사하는지 확인한다. 방어는 프로세스의 **모든 단계에서** 권한과 진행 상태를 검증하는 것이다. 마지막 단계 하나라도 검사가 빠지면 그 앞의 모든 검사는 우회된다. 유형별 원리와 다른 실습은 [Access Control Lab](/lab/portswigger-access-control/)에 정리했다.

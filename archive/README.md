@@ -25,6 +25,9 @@ archive/
 ├── content/analysis/ai-autonomous-pentesting/
 │   ├── index.md
 │   └── images/
+├── content/playbook/
+│   ├── _index.md
+│   └── <주제>/index.md  (11개 주제)
 └── static/review/1/  → 복원 시 이전 이미지 URL을 유지할 호환용 파일
 ```
 
@@ -37,6 +40,7 @@ archive/
 | `static/review/1/` | 위 이미지의 이전 경로 복사본 | 복원 시 기존 이미지 URL 유지 |
 | `content/note/security-learning-resources/` | 취약점 학습을 위한 보안 리소스 정리 (2025-11-27 글) | 오래된 소개 글이고 직접 써 본 경험이 담겨 있지 않음. 오타와 VulnHub·Vulhub 혼동을 고친 판으로 보관 |
 | `content/analysis/ai-autonomous-pentesting/` | AI 자율 침투테스트 아키텍처 분석 (2026-10-11 글) | ARTEX 원본 저장소가 비공개로 바뀌고 문서 주소가 옮겨져 근거 링크 12개가 열리지 않음. 사례도 실행 기록 없이 가정으로만 설명함 |
+| `content/playbook/` | Playbook 섹션 전체: PortSwigger 11개 주제의 진단 Cheat Sheet (2026-07-28~10-12 글) | 열한 편의 형식이 같고 Lab의 진단 방법과 내용이 겹침. 메뉴도 함께 제거함 |
 
 ## 복원 방법
 
@@ -50,6 +54,6 @@ git mv archive/static/review/1 static/review/1
 
 복원 시 확인할 것:
 
-- `hugo.toml`의 `[[menu.main]]`에 해당 섹션 메뉴가 필요한지 (rookies 메뉴 항목은 아카이브 시점에 제거함)
+- `hugo.toml`의 `[[menu.main]]`에 해당 섹션 메뉴가 필요한지 (rookies와 playbook 메뉴 항목은 아카이브 시점에 제거함)
 - 노출하려는 글의 front matter `draft` 값 (Wargame Write-Up은 `draft = true` 상태로 보관됨)
 - 홈 목록에 띄우려면 `hugo.toml`의 `params.mainSections`에 섹션 추가

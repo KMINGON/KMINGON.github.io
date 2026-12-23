@@ -13,7 +13,6 @@ Hugo 정적 사이트 생성기와 Anatole 테마를 기반으로 제작되었�
 | **Analysis** | 특정 기법·브라우저 동작·표준 스펙을 파고들어 "왜 그렇게 동작하는가"를 규명한 심층 분석 |
 | **Note** | 보안·개발 개념과 도구의 동작 원리, 경험과 참고 자료 |
 | **Lab** | 취약점 토픽의 개념과 실습에서 확인한 동작을 함께 정리한 학습 기록 |
-| **Playbook** | 취약점 진단 절차와 확인할 항목을 정리한 실무용 Cheat Sheet |
 | **Write-up** | PortSwigger·Dreamhack 등 취약점 실습·CTF 풀이를 플랫폼·주제별로 정리한 아카이브 |
 
 - **태그**로도 횡단 탐색이 가능합니다(예: `SQL Injection` 태그로 Review·Analysis·Lab·Write-up을 한 번에).
@@ -67,7 +66,7 @@ bash scripts/run.sh node scripts/check-analytics.mjs public
 
 GitHub Actions 워크플로우가 main 브랜치 푸시 시 자동으로 Pages에 배포합니다.
 
-HOME에는 Analysis, Review, Note를 최신순으로 노출합니다. Lab, Playbook, Write-up은 각 메뉴에서 탐색합니다.
+HOME에는 Analysis, Review, Note를 최신순으로 노출합니다. Lab, Write-up은 각 메뉴에서 탐색합니다.
 
 방문 통계는 Cloudflare Web Analytics 하나만 씁니다. 설치 방식과 검증은 [분석 운영 문서](docs/analytics/README.md)를 참고합니다.
 배포 전에는 위 분석 검사로 모든 페이지에 Cloudflare 로더가 1개인지, Google 분석 코드가 없는지 확인합니다.
@@ -89,7 +88,6 @@ content/
 ├── review/<글 이름>/index.md
 ├── note/<글 이름>/index.md
 ├── lab/<토픽 이름>/index.md
-├── playbook/<주제>/index.md
 └── write-up/<플랫폼>/<주제>/<문제 이름>/index.md
 ```
 

@@ -64,4 +64,4 @@ csrf=<csrf>&username=administrator&new-password-1=peter&new-password-2=peter
 
 같은 엔드포인트가 현재 비밀번호를 확인하는 변경 흐름과 이를 생략하는 흐름을 함께 처리하면서, 두 경로를 권한으로 분리하지 않았다. 클라이언트가 필드 하나를 빼는 것만으로 더 강한 권한이 필요한 동작에 도달한다.
 
-현재 비밀번호가 없는 요청을 허용하려면 서버가 먼저 별도의 권한을 확인해야 한다. 일반 사용자의 변경 대상도 세션에서 결정해야 하며, `username`을 바꿨다는 이유만으로 다른 계정에 적용해서는 안 된다. 이런 누락값 비교는 [Business Logic Playbook](/playbook/business-logic/)의 진단 흐름에서도 다룬다.
+현재 비밀번호가 없는 요청을 허용하려면 서버가 먼저 별도의 권한을 확인해야 한다. 일반 사용자의 변경 대상도 세션에서 결정해야 하며, `username`을 바꿨다는 이유만으로 다른 계정에 적용해서는 안 된다. 유형별 원리와 다른 실습은 [Business Logic Lab](/lab/portswigger-business-logic/)에 정리했다.
