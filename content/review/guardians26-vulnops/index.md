@@ -51,7 +51,7 @@ GUARDIANS 26은 "Enable Innovation. Secure What's Next."를 주제로 기조연�
 
 이러한 변화는 토스증권 밖에서도 확인된다. Anthropic은 2026년 2월 Claude Opus 4.6으로 오픈소스에서 고위험 취약점을 500건 넘게 찾아 검증했다고 [밝혔다](https://red.anthropic.com/2026/zero-days/). NIST는 같은 해 4월, 늘어나는 CVE를 모두 분석하던 방식을 접고 기준에 해당하는 CVE를 우선 분석하도록 [NVD 운영을 바꿨다](https://www.nist.gov/news-events/news/2026/04/nist-updates-nvd-operations-address-record-cve-growth). 발표 자료는 NVD의 미처리 CVE를 2.9만 건으로 소개했다.
 
-취약점을 찾는 도구도 쉽게 구할 수 있게 됐다. 발표 자료에는 Strix, Shannon, PentestGPT, ARTEX 같은 이름이 나오는데, [이전 글](/analysis/ai-autonomous-pentesting/)에서 구조를 살펴본 도구들이다. 이전 글에서는 도구가 취약점을 확인했다고 기록하는 지점까지만 따라갔는데, 이 발표는 그 다음 단계를 다룬다. 도구는 누구나, 심지어 공격자도 똑같이 가져다 쓸 수 있으므로 결국 중요한 것은 자기 업무에 맞는 프로세스라는 것이 발표의 주장이다.
+취약점을 찾는 도구도 쉽게 구할 수 있게 됐다. 발표 자료에는 Strix, Shannon, PentestGPT, ARTEX 같은 이름이 나온다. 도구는 누구나, 심지어 공격자도 똑같이 가져다 쓸 수 있으므로 결국 중요한 것은 자기 업무에 맞는 프로세스라는 것이 발표의 주장이다.
 
 즉, 취약점을 찾는 일이 빨라지면서 병목은 찾은 뒤의 일로 옮겨 갔다. 한 번에 한 서비스를 보던 때에는 찾은 만큼만 챙기면 됐지만, 찾는 양이 몇 배가 되면 판정하고 조치를 요청하고 확인하는 일도 함께 늘어나기 때문이다.
 
