@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="452" viewBox="0 0 400 452" role="img" aria-labelledby="title desc">
+<title id="title">링크를 누른 뒤 30초 동안 열리는 화면</title><desc id="desc">Gaming Hub에서 공격자의 페이지가 열리면 바로 Quick Share를 열고, 2초 뒤 QR 코드 주소로 APK를 받아 GPUWatch 폴더에 저장하고, 15초 뒤 Smart Switch Agent로 설치하고, 30초 뒤 설치된 앱을 연다.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#657183"/></marker></defs>
+<rect width="400" height="452" fill="#ffffff"/>
+<g font-family="Malgun Gothic, Noto Sans KR, Noto Sans CJK KR, sans-serif" fill="#384454">
+<rect x="14" y="14" width="372" height="56" rx="8" fill="#fdeeee" stroke="#b0484c" stroke-width="1.6"/>
+<text x="200" y="38" font-size="16" font-weight="700" text-anchor="middle">Gaming Hub</text>
+<text x="200" y="59" font-size="14" text-anchor="middle">공격자의 페이지가 열린다</text>
+<path d="M50 72 V438" stroke="#657183" stroke-width="2" marker-end="url(#a)"/>
+<g fill="#ffffff" stroke="#657183" stroke-width="2"><circle cx="50" cy="126" r="5"/><circle cx="50" cy="216" r="5"/><circle cx="50" cy="306" r="5"/><circle cx="50" cy="396" r="5"/></g>
+<g font-size="15" font-weight="700" fill="#243347"><text x="66" y="131">바로</text><text x="66" y="221">2초</text><text x="66" y="311">15초</text><text x="66" y="401">30초</text></g>
+<g fill="#edf4fb" stroke="#416b96" stroke-width="1.6"><rect x="116" y="92" width="270" height="68" rx="8"/><rect x="116" y="182" width="270" height="68" rx="8"/><rect x="116" y="272" width="270" height="68" rx="8"/><rect x="116" y="362" width="270" height="68" rx="8"/></g>
+<g font-size="16" font-weight="700" text-anchor="middle"><text x="251" y="121">Quick Share</text><text x="251" y="211">Quick Share (QR 코드 주소)</text><text x="251" y="301">Smart Switch Agent</text><text x="251" y="391">설치된 앱</text></g>
+<g font-size="14" text-anchor="middle"><text x="251" y="145">파일을 받을 준비를 한다</text><text x="251" y="235">APK를 GPUWatch 폴더에 저장한다</text><text x="251" y="325">GPUWatch에서 APK를 받아 설치한다</text><text x="251" y="415">실행되면서 셸을 연다</text></g>
+</g></svg>
