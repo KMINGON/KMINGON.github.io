@@ -1,7 +1,7 @@
 +++
 date = '2026-06-10T14:00:00+09:00'
 draft = false
-title = '[Lab] PortSwigger - 꺾쇠를 막았는데 왜 XSS가 실행될까?'
+title = '[Lab] PortSwigger XSS - 입력 위치에 따른 실행 조건 분석'
 summary = "PortSwigger XSS 30문제에서 서버가 막은 문자와 실제로 실행된 입력을 비교하고, 입력이 나온 위치마다 무엇을 확인해야 하는지 정리"
 toc = true
 tags = ["XSS", "PortSwigger", "CSP"]

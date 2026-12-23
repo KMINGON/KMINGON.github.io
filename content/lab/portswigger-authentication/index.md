@@ -1,8 +1,8 @@
 +++
 date = '2026-07-12T14:00:00+09:00'
 draft = false
-title = '[Lab] PortSwigger - Authentication 토픽 정리 및 실습'
-summary = "인증의 세 가지 요소와 인증·인가의 구분, 취약점이 생기는 두 갈래(취약한 브루트포스 방어·구현 로직 결함), Username 열거·브루트포스·MFA·세션 유지·비밀번호 재설정 등 유형별 우회 경로, 그리고 진단 방법과 대응 방안을 정리한 자료"
+title = '[Lab] PortSwigger Authentication - 로그인부터 2단계 인증까지의 우회 분석'
+summary = "PortSwigger Authentication 14문제에서 로그인 문구, 응답 시간, 계정 잠금, 비밀번호 변경, 2단계 인증이 어떤 힌트를 주었는지 비교하고 진단할 때 확인할 곳을 정리"
 toc = true
 tags = ["Authentication", "Username Enumeration", "Brute Force", "Multi-Factor Authentication", "PortSwigger"]
 aliases = ['/note/note-portswigger---authentication-토픽-정리-및-실습/']
@@ -12,193 +12,163 @@ aliases = ['/note/note-portswigger---authentication-토픽-정리-및-실습/']
 
 ## 들어가며
 
-Authentication(인증)은 "당신이 주장하는 그 사람이 맞는가"를 확인하는 절차다. 애플리케이션의 정문에 해당하며, 이 문이 뚫리면 그 뒤에 걸려 있던 모든 접근 제어가 함께 무너진다. 그래서 인증은 가장 오래되고 흔한 취약점 영역이면서도, 여전히 실무에서 가장 많이 발견되는 결함이 몰리는 지점이다.
+로그인에 실패하면 대부분의 사이트는 “아이디 또는 비밀번호가 올바르지 않습니다”라고 알려 준다. 둘 중 무엇이 틀렸는지는 말해 주지 않아서, 가입한 아이디가 기억나지 않을 때는 꽤 불편하다.
 
-이 글에서는 인증의 세 가지 요소와 인증·인가의 구분, 취약점이 생기는 두 갈래, 실무에서 관찰되는 유형별 우회 경로, 그리고 진단과 대응 방법을 정리한다.  
-유형별 Lab 풀이는 별도의 Write-up으로 정리했으며, 본문 곳곳과 마지막에서 연결한다.
+PortSwigger의 [Authentication 첫 문제](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-different-responses/)는 이를 구분해서 알려 준다. 없는 아이디에는 `Invalid username`, 있는 아이디에는 `Incorrect password`가 나온다.  
+이 문제에서 주어지는 아이디 후보는 101개, 비밀번호 후보는 100개다. 짝을 모두 맞춰 보려면 10,100번을 시도해야 하지만, 아이디를 먼저 찾고 나서 비밀번호를 찾으면 많아야 201번이면 끝난다.
 
-![image.png](images/image.png)
-*https://portswigger.net/web-security/authentication*
+그래서 문구를 하나로 합친 것인데, [나머지 문제들](/write-up/portswigger/authentication/)은 문구가 같아도 풀린다.
 
----
-
-## Authentication이란?
-
-인증은 사용자 또는 클라이언트의 신원을 검증하는 과정이다. 웹은 인터넷에 연결된 불특정 다수에게 노출되므로, 신원을 확인하는 메커니즘이 견고하지 않으면 곧바로 계정 탈취로 이어진다.
-
-인증은 아래 세 가지 요소(factor) 중 하나 이상을 근거로 신원을 증명한다.
-
-| 요소 | 근거 | 예시 |
-| --- | --- | --- |
-| 지식(Knowledge) | 사용자가 **아는 것** | 비밀번호, 보안 질문의 답 |
-| 소유(Possession) | 사용자가 **가진 것** | 휴대폰, 하드웨어 토큰, OTP 생성기 |
-| 존재(Inherence) | 사용자 **그 자체·행동** | 지문·홍채 같은 생체정보, 행동 패턴 |
-
-하나의 요소만 쓰면 단일 인증(SFA), 서로 다른 종류의 요소를 둘 이상 결합하면 다단계 인증(MFA)이다. "비밀번호 + OTP"처럼 **지식과 소유를 함께** 요구하면, 한쪽이 유출돼도 나머지 하나가 남아 방어선이 이중이 된다.
-
-### 인증과 인가
-
-인증(Authentication)과 인가(Authorization)는 자주 뭉뚱그려지지만 다른 질문에 답한다.
-
-| 구분 | 질문 | 역할 |
-| --- | --- | --- |
-| 인증(Authentication) | 당신은 누구인가? | `Carlos123`을 쓰는 사람이 실제 그 계정 주인인지 확인 |
-| 인가(Authorization) | 그 행위를 할 권한이 있는가? | 확인된 사용자가 무엇을 할 수 있는지 결정 |
-
-인증이 먼저고 인가가 그 위에 선다. 누구인지 확정돼야 무엇을 허용할지 정할 수 있기 때문이다. 인가 쪽 결함은 [Access Control Lab](/lab/portswigger-access-control/)에서 별도로 정리했으며, 이 글은 "정문"인 인증 자체가 뚫리는 경로를 다룬다.
+> 어느 쪽이 틀렸는지 알려 주지 않는데, 힌트는 어디서 나온 걸까?
 
 ---
 
-## 인증 취약점은 왜 위험한가
+## 똑같아 보이는 문구
 
-인증이 무너지면 피해는 탈취된 계정의 권한을 그대로 따른다. 일반 사용자 계정이면 그 사용자의 데이터와 기능이 열리고, 관리자 계정이면 애플리케이션 전체의 통제권과 그 너머 인프라까지 넘어간다. 낮은 권한 계정이라도 그 자체로 민감정보가 노출되고, 다른 공격의 발판(공격 표면 확대)이 된다.
+[다음 문제](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-subtly-different-responses/)는 어떤 아이디를 넣어도 `Invalid username or password.`가 나온다. 눈으로는 차이가 없어서, 후보를 모두 보낸 뒤 Turbo Intruder로 다른 응답과 가장 다른 것을 찾았다.
 
-인증 취약점이 특히 위험한 이유는 **성공하면 곧바로 정당한 사용자로 위장**된다는 점이다. 이후 요청은 모두 "인증된 요청"으로 처리되므로, 접근 제어가 아무리 잘 설계돼 있어도 그 검사를 정상적으로 통과한다.
+```text
+Invalid username or password.
+Invalid username or password
+```
 
----
+`arcsight`를 넣었을 때만 마침표가 없다. 있는 아이디와 없는 아이디를 처리하는 코드가 나뉘어 있고, 한쪽 문구에서 마침표가 빠진 것으로 추측된다.
 
-## 취약점은 어디서 생기는가
-
-PortSwigger는 인증 취약점의 발생 원인을 크게 두 갈래로 정리한다.
-
-1. **브루트포스 방어가 취약한 경우.** 메커니즘 자체는 정상 동작하지만, 무차별 대입을 충분히 막지 못해 공격자가 자격증명을 알아낸다.
-2. **구현의 로직 결함·부실한 코딩.** 인증 절차를 통째로 **우회**할 수 있는 논리적 허점이 있다.
-
-이 두 갈래는 진단의 방향을 가른다. 앞쪽은 "얼마나 많은 시도를 얼마나 빠르게 던질 수 있는가"의 문제이고, 뒤쪽은 "정해진 절차를 건너뛰거나 비틀 수 있는가"의 문제다. 아래 유형들도 이 기준으로 읽으면 정리가 쉽다.
+그렇다면 글자 하나까지 똑같이 맞추면 될까? [응답 시간 문제](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-response-timing/)는 문구도 길이도 같다. 대신 비밀번호를 아주 길게 넣으면 `arcsight`의 응답만 늦게 온다.  
+아이디가 없으면 바로 실패로 끝나지만, 아이디가 있으면 입력한 비밀번호를 확인하는 과정을 한 번 더 거치기 때문이다. 화면에 나오는 것을 모두 같게 만들어도 서버가 한 일의 양은 달랐다.
 
 ---
 
-## 취약점 유형과 우회
+## 계정이 잠기면 알 수 있는 것
 
-### 1. 비밀번호 기반 로그인
+비밀번호를 계속 틀리면 계정을 잠그는 사이트가 많다. 더 시도할 수 없게 하니, 아이디를 알아내는 것도 막아 줄 것 같다.
 
-가장 흔한 인증 방식이자 가장 많은 결함이 몰리는 지점이다. 공격은 대개 **유효한 username을 특정**하고 → **그 계정의 비밀번호를 브루트포스**하는 2단계로 진행된다.
+[계정 잠금 문제](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-account-lock/)에서 아이디 후보를 한 번씩 보내면 응답이 모두 같다. 그런데 같은 아이디로 다섯 번씩 보내면 `agenda`에서만 다른 문구가 나온다.
 
-#### Username 열거 (enumeration)
+```text
+You have made too many incorrect login attempts. Please try again in 1 minute(s).
+```
 
-존재하는 계정과 존재하지 않는 계정에 대해 애플리케이션의 **반응이 조금이라도 다르면**, 그 차이로 유효한 username 목록을 좁힐 수 있다. 차이는 여러 형태로 샌다.
+없는 계정은 잠글 수 없다. 잠겼다는 안내가 나온 것만으로 `agenda`가 실제로 있는 계정이라는 사실이 드러난다.
 
-| 신호 | 관찰 포인트 | 관련 실습 |
-| --- | --- | --- |
-| 응답 메시지 차이 | `Invalid username` vs `Incorrect password` | [different responses](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-different-responses/) |
-| 미묘한 문구 차이 | 마침표 유무·공백 등 사람 눈엔 안 띄는 차이 | [subtly different responses](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-subtly-different-responses/) |
-| 응답 시간 차이 | 유효 계정에서만 비밀번호 해시 검증이 돌아 지연 발생 | [response timing](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-response-timing/) |
-| 계정 잠금 반응 | 존재하는 계정만 여러 번 실패 시 잠금 메시지 노출 | [account lock](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-account-lock/) |
+아이디는 알아냈지만 계정이 잠겼으니 비밀번호는 더 시도할 수 없을 것 같다. 그래도 후보 100개를 그대로 보내 보면, `amanda`를 넣었을 때만 잠금 안내가 나오지 않는다. 로그인은 막았지만 비밀번호가 맞는지는 계속 확인하고 있었고, 그 결과가 응답에 남은 것이다.
 
-핵심은 **상태를 드러내는 관찰 가능한 차이**다. 메시지가 같아도 응답 길이가 2바이트 다르거나, HTTP 상태 코드·리다이렉트·응답 시간이 다르면 그 신호가 곧 열거 통로가 된다. Burp Intruder나 Turbo Intruder로 후보 목록을 던지고 응답 길이·상태·시간으로 정렬하면 이상치(anomaly)가 드러난다.
-
-#### 비밀번호 브루트포스와 방어 우회
-
-유효한 username을 얻었으면 비밀번호를 대입한다. 흔한 비밀번호 목록·규칙 기반 후보로 대부분의 약한 계정이 뚫린다. 그래서 애플리케이션은 브루트포스를 막으려 하지만, 그 방어 로직 자체에 결함이 있는 경우가 많다.
-
-| 방어 방식 | 결함·우회 | 관련 실습 |
-| --- | --- | --- |
-| IP 기반 요청 제한 | 중간에 로그인 성공하면 실패 카운터 초기화 → 실패·성공을 섞어 회피 | [IP block](/write-up/portswigger/authentication/write-up-portswigger---broken-brute-force-protection-ip-block/) |
-| 요청당 자격증명 1개 가정 | `password` 필드에 배열로 여러 값을 한 번에 전송 | [multiple credentials](/write-up/portswigger/authentication/write-up-portswigger---broken-brute-force-protection-multiple-credentials-per-request/) |
-| 계정 잠금 | 잠금 상태에서도 응답 차이가 남아 유효 비밀번호 식별 가능 | [account lock](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-account-lock/) |
-| 비밀번호 변경 기능 | 로그인이 아닌 변경 폼이 현재 비밀번호를 검증하며 응답을 흘림 | [via password change](/write-up/portswigger/authentication/write-up-portswigger---password-brute-force-via-password-change/) |
-
-`X-Forwarded-For` 헤더는 IP 기반 제한을 우회하는 첫 번째 시도지만, 서버가 이 헤더를 신뢰하지 않으면 통하지 않는다. 그럴 땐 방어 로직의 **가정 자체를 깬다.** "성공하면 카운터가 초기화된다", "요청당 비밀번호는 하나다", "브루트포스는 로그인 엔드포인트에서만 일어난다" 같은 암묵적 전제가 우회의 재료다.
-
-> HTTP Basic 인증은 `Authorization: Basic` 헤더에 base64로 인코딩된 자격증명을 매 요청에 실어 보낸다. 인코딩은 암호화가 아니므로 평문과 다를 바 없고, 대개 세션·CSRF·브루트포스 방어와 무관하게 동작해 별도의 결함을 얹는다. (해당 토픽의 Lab은 이번 정리 범위에 포함하지 않았다.)
-
-### 2. 다단계 인증 (MFA)
-
-MFA는 비밀번호가 뚫려도 두 번째 요소가 남아 방어선을 하나 더 세운다. 그러나 두 번째 요소를 **검증하는 방식**에 결함이 있으면 그 방어선은 이름뿐이다.
-
-| 유형 | 결함 | 관련 실습 |
-| --- | --- | --- |
-| 단계 건너뛰기 | 1단계 후 2단계를 거치지 않고 인증 이후 페이지로 직행 | [2FA simple bypass](/write-up/portswigger/authentication/write-up-portswigger---2fa-simple-bypass/) |
-| 검증 로직 결함 | 2단계 코드가 세션이 아닌 쿠키 값(`verify=user`)에 묶여 다른 사용자로 위조 | [2FA broken logic](/write-up/portswigger/authentication/write-up-portswigger---2fa-broken-logic/) |
-| 코드 브루트포스 | 4자리 숫자 코드에 시도 제한이 없어 전수 대입 | [2FA brute-force](/write-up/portswigger/authentication/write-up-portswigger---2fa-bypass-using-a-brute-force-attack/) |
-
-MFA 결함의 공통 원인은 **"두 번째 요소가 첫 번째 요소를 통과한 바로 그 사용자에게 발급·검증되는가"**를 서버가 제대로 묶지 않은 것이다. 2단계 코드를 세션이 아니라 클라이언트가 통제하는 값(쿠키·파라미터)에 연결하거나, 2단계를 통과하지 않아도 최종 리소스에 접근이 되거나, 코드에 시도 제한이 없으면 — MFA는 우회된다.
-
-### 3. 그 밖의 인증 메커니즘
-
-로그인 자체가 아니라 그 주변 기능에서 인증이 뚫리는 경우다. 이쪽이 오히려 실무에서 더 자주 노출된다.
-
-#### 세션 유지 (stay logged in)
-
-"로그인 상태 유지"는 브라우저를 닫아도 유지되는 장기 쿠키로 구현된다. 이 쿠키가 **예측·위조 가능한 값**으로 만들어지면 그대로 계정 탈취로 이어진다.
-
-- 쿠키가 `base64(username:md5(password))`처럼 자격증명에서 유도되면, 후보 비밀번호를 같은 방식으로 인코딩해 브루트포스할 수 있다. → [stay-logged-in cookie](/write-up/portswigger/authentication/write-up-portswigger---brute-forcing-a-stay-logged-in-cookie/)
-- 같은 쿠키에 XSS가 결합되면, 오프라인에서 해시를 크랙해 평문 비밀번호까지 복원한다. → [offline password cracking](/write-up/portswigger/authentication/write-up-portswigger---offline-password-cracking/)
-
-#### 비밀번호 재설정 (password reset)
-
-비밀번호를 아예 모르는 상태에서 계정을 되찾는 기능이라, 인증의 "우회로"가 되기 쉽다.
-
-| 유형 | 결함 | 관련 실습 |
-| --- | --- | --- |
-| 재설정 로직 결함 | 재설정 요청 파라미터의 username을 타인으로 바꿔 그 계정 비밀번호를 변경 | [reset broken logic](/write-up/portswigger/authentication/write-up-portswigger---password-reset-broken-logic/) |
-| 재설정 포이즈닝 | `X-Forwarded-Host`로 재설정 링크의 도메인을 공격자 서버로 바꿔 토큰 탈취 | [reset poisoning](/write-up/portswigger/authentication/write-up-portswigger---password-reset-poisoning-via-middleware/) |
-
-재설정 토큰이 아무리 강력해도, **토큰이 어디로 전달되는지**나 **누구의 계정에 적용되는지**를 공격자가 통제할 수 있으면 토큰의 강도는 무의미해진다.
-
-#### 비밀번호 변경 (change password)
-
-로그인된 사용자가 비밀번호를 바꾸는 기능이지만, 현재 비밀번호를 검증하는 과정에서 응답이 유효 여부에 따라 갈리면 그 자체가 브루트포스 오라클이 된다. → [password brute-force via change](/write-up/portswigger/authentication/write-up-portswigger---password-brute-force-via-password-change/)
+14문제 중에서 이 문제가 가장 흥미로웠다. 공격을 막으려고 넣은 기능이 아이디를 알려 주었고, 잠긴 뒤에도 비밀번호까지 알려 주었기 때문이다.
 
 ---
 
-## 진단 방법
+## 무엇을 한 번으로 세었나
 
-진단은 다음 순서로 진행한다.
+위 문제에서는 시도 횟수를 제한해도 응답이 힌트를 주었다. 제한 자체를 지나가는 문제도 세 개 있다. 세 서버 모두 실패한 횟수를 세지만, 세는 기준이 다르다.
 
-1. **인증 표면을 목록화한다.** 로그인뿐 아니라 회원가입·비밀번호 재설정·비밀번호 변경·"로그인 유지"·MFA까지, 인증과 연관된 모든 엔드포인트를 모은다.
-2. **Username 열거를 시도한다.** 유효·무효 계정에 대한 응답의 **메시지·길이·상태 코드·리다이렉트·응답 시간·잠금 반응** 차이를 관찰한다. 후보 목록을 던져 이상치를 정렬한다.
-3. **브루트포스와 방어 로직을 점검한다.** 몇 번 실패 시 어떤 제한이 걸리는지, 그 제한이 IP·계정·세션 중 무엇을 기준으로 하는지 확인하고, `X-Forwarded-For`·성공 요청 삽입·다중 값 전송·엔드포인트 전환으로 우회를 시도한다.
-4. **MFA를 검증한다.** 2단계를 거치지 않고 이후 페이지에 접근되는지, 2단계 코드가 세션에 묶여 있는지(쿠키·파라미터 위조), 코드에 시도 제한이 있는지 본다.
-5. **주변 기능을 점검한다.** "로그인 유지" 쿠키를 디코딩해 구조를 분석하고, 재설정 요청의 username 파라미터·`Host`/`X-Forwarded-Host` 헤더, 변경 폼의 응답 분기를 확인한다.
+| 서버가 횟수를 센 방법 | 제한을 지나간 요청 |
+| --- | --- |
+| [`X-Forwarded-For`에 적힌 IP별로 센다](/write-up/portswigger/authentication/write-up-portswigger---username-enumeration-via-response-timing/) | 요청마다 다른 IP를 적는다 |
+| [로그인에 성공하면 0으로 되돌린다](/write-up/portswigger/authentication/write-up-portswigger---broken-brute-force-protection-ip-block/) | 두 번 틀릴 때마다 내 계정으로 로그인한다 |
+| [요청 하나를 한 번으로 센다](/write-up/portswigger/authentication/write-up-portswigger---broken-brute-force-protection-multiple-credentials-per-request/) | 비밀번호를 배열로 한꺼번에 보낸다 |
 
-> 인증 진단은 실제 계정의 비밀번호·세션 상태를 바꾼다. 승인된 테스트 환경과 실습에서만, 본인 계정과 되돌릴 수 있는 대상으로 검증한다.
+`X-Forwarded-For`는 프록시가 원래 사용자의 IP를 알려 줄 때 쓰는 헤더지만, 사용자가 직접 적어 보낼 수도 있다. 그래서 요청마다 숫자를 바꾸면 매번 처음 온 사람으로 세어진다.
+
+두 번째 문제에서는 이 헤더가 통하지 않는다. 네 번째 실패부터 차단되는데, 성공하면 횟수가 초기화되는 것을 이용했다. `carlos`로 두 번 틀리고 `wiener`로 한 번 성공하는 순서를 반복하면 차단될 만큼 쌓이지 않는다.
+
+세 번째 문제는 로그인 정보를 JSON으로 보낸다. JSON에는 값 여러 개를 배열로 넣을 수 있다.
+
+```json
+{
+  "username": "carlos",
+  "password": ["123456", "password", "12345678", "…"]
+}
+```
+
+서버는 배열에 있는 비밀번호를 모두 확인하면서도 요청은 한 번으로 세었다. 후보 전체를 넣은 요청 하나로 로그인된다.
 
 ---
 
-## 대응 방안
+## 로그인 화면 밖에서 비밀번호를 확인하는 곳
 
-- **관찰 가능한 차이를 없앤다.** 로그인 실패 응답은 username 유효 여부와 무관하게 **동일한 메시지·길이·상태·시간**으로 반환한다. 유효 계정에서만 비밀번호 해시 검증이 돌아 생기는 시간 차이도 상수 시간 비교로 제거한다.
-- **브루트포스를 실효적으로 막는다.** IP뿐 아니라 계정 단위로도 시도를 제한하고, 성공이 실패 카운터를 무효화하지 못하게 한다. CAPTCHA·점증 지연을 병행하고, 요청당 자격증명이 하나임을 서버가 강제한다.
-- **MFA를 세션에 단단히 묶는다.** 두 번째 요소는 첫 번째 요소를 통과한 바로 그 세션에만 발급·검증하고, 클라이언트가 통제하는 값(쿠키·파라미터)에 신원을 싣지 않는다. 코드에도 시도 제한을 건다.
-- **인증 절차를 건너뛸 수 없게 한다.** 각 단계의 완료 상태를 서버 세션에 저장하고, 이후 단계는 앞 단계가 실제로 완료됐는지 검증한다.
-- **주변 기능을 본체만큼 지킨다.** "로그인 유지" 토큰은 자격증명에서 유도하지 말고 추측 불가능한 난수로 발급한다. 재설정 링크의 도메인은 요청 헤더가 아니라 **서버 설정값**으로 생성하고, 토큰은 일회성·단기 만료로 한다.
+로그인 화면에 빈틈이 없으면 어떨까? [비밀번호 변경 문제](/write-up/portswigger/authentication/write-up-portswigger---password-brute-force-via-password-change/)는 로그인 화면을 쓰지 않는다. 비밀번호를 바꿀 때도 현재 비밀번호가 맞는지 확인하기 때문이다.
 
-핵심은 두 가지다. 첫째, **인증의 근거를 클라이언트가 통제할 수 없는 값에만 둔다.** 쿠키·헤더·파라미터로 실려 온 신원·상태는 모두 위조 대상이다.  
-둘째, **인증을 로그인 폼 하나로 좁게 보지 않는다.** 재설정·변경·세션 유지·MFA까지 인증 표면 전체에서 같은 강도를 유지해야, 한 곳의 허점으로 정문 전체가 열리는 일을 막는다.
+이 요청에는 `username`이 들어 있어서 `carlos`로 바꿔 보낼 수 있다. 새 비밀번호 두 칸을 일부러 다르게 넣으면 응답이 이렇게 나뉜다.
+
+| 현재 비밀번호 | 응답 |
+| --- | --- |
+| 틀림 | `Current password is incorrect` |
+| 맞음 | `New passwords do not match` |
+
+새 비밀번호가 서로 달라서 실제로 변경되지는 않는다. 로그아웃되지도 않으니, 현재 비밀번호가 맞을 때까지 계속 보낼 수 있다.
+
+로그인 상태를 유지하는 쿠키도 비밀번호를 확인하는 곳이 된다. [Stay logged in 문제](/write-up/portswigger/authentication/write-up-portswigger---brute-forcing-a-stay-logged-in-cookie/)의 쿠키를 base64로 디코딩하면 다음 값이 나온다.
+
+```text
+wiener:51dc30ddc473d43a6011e9ebba6ca770
+```
+
+뒤쪽은 `wiener`의 비밀번호 `peter`를 MD5로 해시한 값이다. 비밀번호 후보마다 `carlos`의 쿠키를 만들어 계정 페이지에 보내면, 로그인 화면을 거치지 않고 비밀번호를 맞혀 볼 수 있다.  
+[이 쿠키를 XSS로 훔친 경우](/write-up/portswigger/authentication/write-up-portswigger---offline-password-cracking/)에는 서버에 보낼 필요도 없다. 내 컴퓨터에서 후보를 해시해 비교하면 되므로 횟수를 제한할 방법이 없다.
 
 ---
 
-## 실습
+## 비밀번호를 몰라도 되는 요청
 
-PortSwigger Web Security Academy의 Authentication 랩을 유형별로 풀어 정리했다.  
-각 랩의 상세 풀이는 Write-up으로 별도 정리했으며, 아래는 유형별 개요다.
+비밀번호를 잊은 사람도 계정을 쓸 수 있어야 하므로, 재설정 기능은 처음부터 비밀번호 없이 동작한다. 대신 이메일로 보낸 토큰을 확인한다.
 
-| 유형 | 대표 Lab | 난이도 |
-| --- | --- | --- |
-| Username 열거 | different / subtly different / response timing / account lock | APPRENTICE–PRACTITIONER |
-| 브루트포스 방어 우회 | IP block / multiple credentials per request | PRACTITIONER–EXPERT |
-| 다단계 인증(MFA) | 2FA simple bypass / broken logic / brute-force | APPRENTICE–EXPERT |
-| 세션 유지 | Brute-forcing a stay-logged-in cookie / Offline password cracking | PRACTITIONER |
-| 비밀번호 재설정 | Password reset broken logic / poisoning via middleware | APPRENTICE–PRACTITIONER |
-| 비밀번호 변경 | Password brute-force via password change | PRACTITIONER |
+토큰은 무작위로 만든 긴 값이라 맞히기 어렵다. 두 문제 모두 토큰은 그대로 두고 그 주변을 바꾼다.
 
-전체 풀이는 [Authentication Write-up 아카이브](/write-up/portswigger/authentication/)에서 확인할 수 있다.
+[첫 번째 문제](/write-up/portswigger/authentication/write-up-portswigger---password-reset-broken-logic/)는 새 비밀번호를 보내는 요청에 `username`이 함께 들어 있다. 내 이메일로 받은 토큰을 쓰면서 `username`만 `carlos`로 바꾸면 `carlos`의 비밀번호가 바뀐다. 서버는 토큰이 유효한지만 확인하고 누구에게 보낸 토큰인지는 확인하지 않았다.
+
+[두 번째 문제](/write-up/portswigger/authentication/write-up-portswigger---password-reset-poisoning-via-middleware/)는 이메일에 적힐 링크의 주소를 바꾼다. 재설정을 요청할 때 `X-Forwarded-Host`에 공격자의 도메인을 적으면, `carlos`는 진짜 토큰이 붙은 공격자의 링크를 받는다. 링크를 누르는 순간 토큰이 공격자의 서버에 기록된다.
+
+---
+
+## 2단계 인증이 남아 있다면
+
+지금까지의 방법으로 비밀번호를 알아냈더라도 2단계 인증이 있으면 코드가 하나 더 필요하다. 그런데 세 문제 모두 코드를 받지 않고 들어갈 수 있다.
+
+| 문제 | 코드를 받지 않고 들어간 방법 |
+| --- | --- |
+| [simple bypass](/write-up/portswigger/authentication/write-up-portswigger---2fa-simple-bypass/) | 코드 입력 화면에서 `/my-account`로 바로 이동한다 |
+| [broken logic](/write-up/portswigger/authentication/write-up-portswigger---2fa-broken-logic/) | `verify=carlos` 쿠키만 보내 코드를 처음부터 대입한다 |
+| [brute-force](/write-up/portswigger/authentication/write-up-portswigger---2fa-bypass-using-a-brute-force-attack/) | 틀릴 때마다 다시 로그인하며 코드를 대입한다 |
+
+첫 번째 문제는 비밀번호만 맞으면 이미 로그인된 상태가 된다. 코드 입력 화면은 그다음에 나오는 페이지일 뿐이어서 건너뛸 수 있다.
+
+두 번째 문제에서는 누구의 코드를 확인할지 `verify` 쿠키로 정한다. 세션 쿠키를 지워도 처리되기 때문에 `carlos`의 비밀번호를 몰라도 코드를 대입할 수 있다. 코드는 네 자리 숫자라 많아야 10,000번이다.
+
+마지막 문제는 대입을 어렵게 만들어 두었다. 한 번 틀리면 로그아웃되고, 요청마다 CSRF 토큰도 바뀐다. 처음에는 횟수를 제한하는 것처럼 보이지만, 다시 로그인하면 또 시도할 수 있다.  
+그래서 응답에서 새 세션과 토큰을 꺼내 다음 요청에 넣는 과정을 스크립트로 이어 붙였다. 코드 `0912`에서 로그인될 때까지 틀린 코드마다 요청이 세 번씩, 모두 2,737번 필요했다. 요청 수가 늘어났을 뿐 시도할 수 있는 횟수는 줄지 않았다.
+
+---
+
+## 진단할 때 확인할 곳
+
+로그인 기능은 다른 취약점보다 조심해서 확인해야 한다. 실제 사용자의 계정이 잠길 수 있고, 많은 요청은 서비스에도 부담이 된다.  
+그래서 대입을 끝까지 성공시키는 것보다, 제한이 있는지와 응답에 차이가 있는지를 적은 횟수로 확인하는 편이 맞다고 본다. 테스트 계정으로만 확인하고, 잠금이나 대입 시험이 필요하면 시간과 횟수를 담당자와 먼저 정한다.
+
+| 보내 볼 요청 | 비교할 것 |
+| --- | --- |
+| 있는 아이디와 없는 아이디로 한 번씩 로그인 | 문구, 응답 길이, 시간 |
+| 테스트 계정으로 정한 횟수만큼 실패 | 막히는 횟수, 성공하면 초기화되는지 |
+| 잠긴 계정에 맞는 비밀번호와 틀린 비밀번호 | 두 응답이 같은지 |
+| 비밀번호 변경·재설정의 `username`을 다른 테스트 계정으로 | 누구의 비밀번호가 바뀌는지 |
+| 로그인 유지 쿠키를 base64로 디코딩 | 아이디나 해시가 들어 있는지 |
+| 2단계 코드를 넣지 않고 다음 페이지로 이동 | 페이지가 열리는지 |
+
+아이디와 비밀번호 후보를 모두 넣어 보지 않아도, 두 응답의 차이만 확인되면 취약하다고 설명할 수 있다.
 
 ---
 
 ## 마치며
 
-이 글에서는 인증의 세 가지 요소와 인증·인가의 구분, 취약점이 생기는 두 갈래, Username 열거·브루트포스·MFA·세션 유지·비밀번호 재설정 등 유형별 우회 경로, 진단과 대응 방법을 정리했다.
+힌트는 서버가 아이디나 비밀번호를 확인하는 곳마다 나왔다.  
+마침표 하나, 늦게 온 응답, 잠금 안내, 비밀번호 변경의 오류 메시지가 모두 `Incorrect password`와 같은 역할을 했다.
 
-인증 취약점을 관통하는 교훈은 두 가지로 모인다. 하나는 애플리케이션이 **의도치 않게 흘리는 차이**다. 메시지 한 줄, 응답 시간 몇 밀리초, 잠금 반응 하나가 유효한 계정을 특정하는 신호가 된다. 다른 하나는 **인증의 근거를 클라이언트에 맡긴 순간** 그 근거가 위조된다는 점이다. 2단계 코드를 쿠키에 싣고, 재설정 도메인을 헤더로 정하고, 세션 토큰을 비밀번호 해시로 만드는 것 — 모두 통제권을 공격자에게 넘기는 설계다.
-
-방어의 방향은 그래서 하나다. 인증의 모든 표면에서 **관찰 가능한 차이를 지우고, 신원과 상태를 위조 불가능한 서버 세션에만 두는 것.** 이 글이 Authentication을 학습하거나 진단을 준비하는 과정에서 하나의 참고 자료로 활용되기를 바란다.
+“아이디 또는 비밀번호가 올바르지 않습니다”라는 문구는 그중 한 곳만 막아 준다. 로그인 화면의 횟수를 제한해도 비밀번호 변경이나 로그인 유지 쿠키에 제한이 없으면 그곳에서 이어서 시도할 수 있다.  
+그래서 로그인 기능을 진단한다면, 이 서비스에서 비밀번호를 확인하는 곳이 모두 몇 군데인지부터 세어 보는 것이 순서일 것 같다.
 
 ---
 
 > 참고자료  
 > https://portswigger.net/web-security/authentication  
-> https://portswigger.net/web-security/authentication/securing  
-> https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/  
-> https://cwe.mitre.org/data/definitions/287.html
+> https://portswigger.net/web-security/authentication/password-based  
+> https://portswigger.net/web-security/authentication/multi-factor  
+> https://portswigger.net/web-security/authentication/other-mechanisms

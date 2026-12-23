@@ -1,8 +1,8 @@
 +++
 date = '2026-07-06T14:00:00+09:00'
 draft = false
-title = '[Lab] PortSwigger - Access Control 토픽 정리 및 실습'
-summary = "Access Control의 세 축과 수직·수평·컨텍스트 분류, 미보호 기능·파라미터 기반·플랫폼 오구성·IDOR·다단계·Referer 등 유형별 우회 경로, 그리고 진단 방법과 대응 방안을 정리한 자료"
+title = '[Lab] PortSwigger Access Control - 서버의 권한 판단 기준 분석'
+summary = "PortSwigger Access Control 13문제에서 서버가 권한을 판단할 때 확인한 값과 확인하지 않은 값을 비교하고, 같은 요청을 세션만 바꿔 보내는 진단 순서를 정리"
 toc = true
 tags = ["Access Control", "Authorization", "IDOR", "Privilege Escalation", "PortSwigger"]
 aliases = ['/note/note-portswigger---access-control-토픽-정리-및-실습/']
@@ -12,175 +12,183 @@ aliases = ['/note/note-portswigger---access-control-토픽-정리-및-실습/']
 
 ## 들어가며
 
-Access Control(접근 제어)은 "인증된 사용자가 **무엇을 할 수 있는가**"를 통제하는 취약점 영역이다.  
-공격자가 새로운 실행 경로를 여는 것이 아니라, 애플리케이션이 마땅히 걸었어야 할 **권한 검사를 빠뜨린** 지점을 파고든다는 점이 특징이다.
+일반 계정으로 로그인하면 관리자 메뉴는 보이지 않는다. 메뉴가 없으니 그 기능도 쓸 수 없는 것처럼 보인다.
 
-이 글에서는 Access Control의 세 축과 취약점의 분류, 실무에서 관찰되는 유형별 우회 경로, 그리고 진단과 대응 방법을 정리한다.  
-유형별 Lab 풀이는 별도의 Write-up으로 정리했으며, 본문 곳곳과 마지막에서 연결한다.
+그런데 PortSwigger의 [Access Control 첫 문제](/write-up/portswigger/access-control/write-up-portswigger---unprotected-admin-functionality/)에서는 `robots.txt`에 관리자 페이지의 주소가 적혀 있다.
 
-![image.png](images/image.png)
-*https://portswigger.net/web-security/access-control*
+```text
+User-agent: *
+Disallow: /administrator-panel
+```
 
----
+이 주소를 열면 로그인도 하지 않았는데 사용자 관리 화면이 나오고, 다른 사용자를 삭제할 수도 있다.
 
-## Access Control이란?
-
-웹 애플리케이션의 접근 제어는 세 가지 개념 위에 선다.
-
-| 축 | 질문 | 역할 |
-| --- | --- | --- |
-| 인증(Authentication) | 당신은 누구인가? | 사용자가 주장하는 신원을 확인 |
-| 세션 관리(Session Management) | 다음 요청도 같은 사용자인가? | 이후 HTTP 요청을 그 사용자와 연결 |
-| 인가(Access Control) | 그 행위를 할 권한이 있는가? | 시도하는 행위·리소스의 허용 여부 결정 |
-
-앞의 둘이 갖춰져야 인가가 성립한다. 누구인지 모르면 무엇을 허용할지 정할 수 없기 때문이다. 그래서 접근 제어 결함은 대개 **인증은 통과했는데 인가가 빠진** 형태로 나타난다. 로그인은 정상이지만, 그 사용자가 접근해선 안 될 데이터나 기능에 서버가 아무 검사 없이 응답하는 것이다.
-
-접근 제어가 무너지면 피해는 침해된 권한의 범위를 따른다. 일반 사용자 간이면 서로의 데이터가 열리고, 관리자 기능이 뚫리면 애플리케이션 전체의 통제권이 넘어간다. 특히 한 사용자의 데이터 노출이 관리자 계정 탈취로 이어지면(수평→수직 상승) 파급이 급격히 커진다.
+> 서버는 무엇을 보고 이 요청을 관리자의 요청이라고 판단한 걸까?
 
 ---
 
-## 접근 제어의 분류
+## 주소를 알고 있으면 관리자
 
-| 분류 | 통제 대상 | 예시 |
-| --- | --- | --- |
-| 수직(Vertical) | 권한 등급이 다른 기능 | 일반 사용자가 관리자 전용 기능에 접근 |
-| 수평(Horizontal) | 같은 등급의 다른 사용자 리소스 | 한 사용자가 다른 사용자의 계정·주문을 조회 |
-| 컨텍스트 의존(Context-dependent) | 애플리케이션·상호작용의 상태 | 정해진 순서를 건너뛰고 특정 단계를 직접 실행 |
+첫 문제에서 서버가 확인한 것은 아무것도 없다. 주소를 아는 사람은 관리자뿐일 것이라는 예상만 있었다.
 
-수평 상승이 수직 상승으로 확장되는 경로도 흔하다. IDOR로 임의 사용자의 데이터를 읽을 수 있으면 그 대상을 관리자로 겨눌 수 있고, 관리자의 비밀번호나 세션을 얻는 순간 수직 상승이 완성된다. [password disclosure](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-password-disclosure/) 랩이 그 전형이다.
+그렇다면 주소를 맞힐 수 없게 만들면 될까? [다음 문제](/write-up/portswigger/access-control/write-up-portswigger---unprotected-admin-functionality-with-unpredictable-url/)의 관리자 주소는 `/admin-chaer7`이고 `robots.txt`에도 없다. 하지만 모든 사용자가 받는 페이지에 다음 스크립트가 들어 있다.
 
----
+```javascript
+var isAdmin = false;
+if (isAdmin) {
+   …
+   adminPanelTag.setAttribute('href', '/admin-chaer7');
+```
 
-## 취약점 유형과 우회
-
-### 미보호 기능 (Unprotected functionality)
-
-관리자 기능이 URL 뒤에 있는데 그 URL에 권한 검사가 없는 경우다. 링크를 걸지 않아 화면에 안 보인다는 사실만으로 보호되고 있다고 착각한 것이다. 경로는 여러 곳으로 새어 나온다.
-
-| 노출 경로 | 확인 방법 | 관련 실습 |
-| --- | --- | --- |
-| `robots.txt`·메타데이터 파일 | 크롤러 차단 목록이 역으로 경로를 노출 | [unprotected admin](/write-up/portswigger/access-control/write-up-portswigger---unprotected-admin-functionality/) |
-| 클라이언트 자바스크립트 | `admin`·`role` 키워드로 소스 검색, 조건부 링크의 경로 문자열 | [unpredictable URL](/write-up/portswigger/access-control/write-up-portswigger---unprotected-admin-functionality-with-unpredictable-url/) |
-| 강제 브라우징(forced browsing) | `/admin`·`/administrator`·`/admin-panel` 등 관례적 경로 대입 | 위 두 랩 |
-
-경로를 예측 불가능한 문자열로 만들어도(`/admin-chaer7`) 은닉일 뿐이다. 애플리케이션이 그 경로를 스스로 노출하는 순간 난이도는 0이 된다.
-
-### 파라미터 기반 접근 제어
-
-역할·권한을 요청에 실린 값으로 판단하는 경우다. 요청은 클라이언트가 통제하므로 값을 바꾸면 권한이 바뀐다.
-
-| 통로 | 페이로드 | 관련 실습 |
-| --- | --- | --- |
-| 쿠키 | `Admin=false` → `Admin=true` | [role via parameter](/write-up/portswigger/access-control/write-up-portswigger---user-role-controlled-by-request-parameter/) |
-| 히든 필드·쿼리 | `?admin=true`, `?role=1` | 위와 동형 |
-| Mass assignment | 이메일 변경 요청에 `roleid:2` 추가 | [role in profile](/write-up/portswigger/access-control/write-up-portswigger---user-role-can-be-modified-in-user-profile/) |
-
-공통 원인은 **권한이라는 서버의 상태를 클라이언트 입력으로 표현**한 것이다. Mass assignment에서는 요청에 없던 필드가 응답에 등장하는 것이 결정적 단서가 된다.
-
-### 수평 권한 상승과 IDOR
-
-사용자별 리소스를 클라이언트가 지정한 식별자로 반환하면서, 그 리소스가 요청자의 것인지 확인하지 않는 경우다. IDOR(Insecure Direct Object Reference)은 그중 내부 객체를 직접 참조로 노출한 형태를 가리킨다.
-
-| 식별자·통로 | 우회 | 관련 실습 |
-| --- | --- | --- |
-| 예측 가능한 `id` 파라미터 | 다른 사용자명으로 치환 | [user id parameter](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter/) |
-| GUID | 블로그·프로필 등에 노출된 GUID 수집 | [unpredictable IDs](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-unpredictable-user-ids/) |
-| 리다이렉트 본문 | 302 응답에 실려 온 데이터 확인 | [data leakage in redirect](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-data-leakage-in-redirect/) |
-| 미리 채워진 비밀번호 | `type=password`의 `value` 속성 노출 | [password disclosure](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-password-disclosure/) |
-| 정적 파일명 | 순번 파일(`2.txt` → `1.txt`) 직접 요청 | [IDOR](/write-up/portswigger/access-control/write-up-portswigger---insecure-direct-object-references/) |
-
-GUID처럼 예측이 어려운 식별자도 접근 제어가 되지 못한다. 예측 난이도는 은닉이지 인가가 아니며, 식별자가 어딘가에 한 번이라도 노출되면 그대로 재료가 된다.
-
-### 플랫폼 오구성 (Platform misconfiguration)
-
-접근 제어를 기능 자체가 아니라 앞단(프런트엔드)의 경로·메서드 규칙에 맡긴 경우다. 프런트엔드가 보는 요청과 백엔드가 처리하는 요청을 어긋나게 만들면 규칙이 우회된다.
-
-| 기법 | 요청 | 관련 실습 |
-| --- | --- | --- |
-| URL 재작성 헤더 | `X-Original-URL: /admin`, `X-Rewrite-URL` | [URL-based](/write-up/portswigger/access-control/write-up-portswigger---url-based-access-control-can-be-circumvented/) |
-| 메서드 전환 | `POST` 검사 → `OPTIONS`·`GET`으로 우회 | [method-based](/write-up/portswigger/access-control/write-up-portswigger---method-based-access-control-can-be-circumvented/) |
-
-이는 하나의 요청을 두 컴포넌트가 다르게 해석할 때 그 틈에서 우회가 성립하는, [Path Traversal의 이중 인코딩](/write-up/portswigger/path-traversal/write-up-portswigger---file-path-traversal-traversal-sequences-stripped-with-superfluous-url-decode/)이나 request smuggling과 같은 계열의 문제다.
-
-### URL 매칭 불일치
-
-접근 제어 규칙과 요청 라우팅이 URL을 다르게 정규화하면, 규칙에는 안 걸리면서 같은 핸들러에 도달하는 경로가 생긴다.
-
-- 대소문자: `/admin/deleteUser` ↔ `/ADMIN/DELETEUSER`
-- 후행 슬래시: `/admin/deleteUser` ↔ `/admin/deleteUser/`
-- Spring `useSuffixPatternMatch`: `/admin/deleteUser.anything`이 `/admin/deleteUser`에 매핑
-
-### 다단계 프로세스
-
-여러 단계로 나뉜 상태 변경에서, 앞 단계에만 권한 검사가 걸리고 마지막 단계는 검사 없이 독립 호출 가능한 경우다. 각 단계는 개별 요청이므로 순서를 건너뛰고 마지막 단계를 직접 보내면 앞 검사를 통과할 일이 없다. [multi-step](/write-up/portswigger/access-control/write-up-portswigger---multi-step-process-with-no-access-control-on-one-step/) 랩이 이 형태다.
-
-### Referer 기반 접근 제어
-
-하위 기능의 접근을 `Referer` 헤더로 판단하는 경우다. `Referer`는 클라이언트가 통제하는 값이므로 위조로 무력화된다. [referer-based](/write-up/portswigger/access-control/write-up-portswigger---referer-based-access-control/) 랩이며, CSRF의 [Referer 검증 우회](/write-up/portswigger/csrf/write-up-portswigger---csrf-with-broken-referer-validation/)와 같은 뿌리다.
-
-### 위치 기반 접근 제어
-
-국가·지역으로 접근을 제한하는 방식은 웹 프록시·VPN, 또는 클라이언트 측 지오로케이션 조작으로 우회된다. 클라이언트가 통제하는 신호를 근거로 삼는다는 점에서 앞선 유형들과 원인이 같다.
+`isAdmin`이 `false`라서 화면에 링크가 만들어지지 않을 뿐, 주소는 이미 브라우저에 전달되었다. 화면에 보이지 않는 것과 접근할 수 없는 것은 따로 확인해야 한다.
 
 ---
 
-## 진단 방법
+## 요청에 적힌 역할
 
-진단은 다음 순서로 진행한다.
+그러면 서버가 관리자인지를 확인하기만 하면 될까? [세 번째 문제](/write-up/portswigger/access-control/write-up-portswigger---user-role-controlled-by-request-parameter/)의 서버는 로그인할 때 쿠키를 두 개 준다.
 
-1. **접근면을 목록화한다.** 관리자·내부 기능(수직)과 사용자별 리소스(수평)를 나눠 상태 변경·조회 엔드포인트를 모은다.
-2. **미보호 기능을 탐색한다.** `robots.txt`·메타데이터 파일, 자바스크립트 소스의 경로 문자열, 강제 브라우징으로 링크되지 않은 기능을 찾는다.
-3. **수직 상승을 시도한다.** 권한성 값(쿠키·파라미터·`roleid`)을 변조하고, 메서드 전환(`OPTIONS`·`GET`), `X-Original-URL` 헤더, `Referer` 위조로 관리자 기능에 도달하는지 본다.
-4. **수평 상승·IDOR을 시도한다.** 식별자 파라미터·파일명을 다른 사용자 것으로 치환하고, GUID는 노출 지점을 먼저 찾는다. 리다이렉트 응답은 상태 코드가 아니라 본문까지 확인한다.
-5. **다단계·컨텍스트를 점검한다.** 확인·완료 단계 요청을 앞 단계 없이 단독으로, 낮은 권한 세션으로 보내 각 단계가 개별 검증되는지 본다.
+```http
+Set-Cookie: Admin=false; Secure; HttpOnly
+Set-Cookie: session=<session>; Secure; HttpOnly; SameSite=None
+```
 
-> 접근 제어 결함은 성공하는 순간 실제 계정·데이터의 상태가 바뀐다. 승인된 테스트 환경과 실습에서만, 되돌릴 수 있는 대상과 본인 계정으로 검증한다.
+`/admin`을 열 때 서버는 `Admin` 쿠키를 확인한다. 하지만 쿠키는 브라우저가 보내는 값이라 `Admin=true`로 바꿔 보내면 관리자 화면이 열린다. `HttpOnly`는 스크립트가 쿠키를 읽지 못하게 할 뿐, 사용자가 요청을 직접 고치는 것은 막지 않는다.
+
+[네 번째 문제](/write-up/portswigger/access-control/write-up-portswigger---user-role-can-be-modified-in-user-profile/)는 역할을 쿠키에 넣지 않고 서버에 저장한다. 요청을 고쳐도 서버에 있는 값은 바뀌지 않으니 안전해 보인다.  
+그런데 이메일을 바꾸는 요청을 보내면 응답에 보낸 적 없는 값이 하나 들어 있다.
+
+```json
+{
+  "username": "wiener",
+  "email": "access@a.com",
+  "apikey": "wsyacnhEunYlN6UKGCbbQzdV6f5jb2Ds",
+  "roleid": 1
+}
+```
+
+응답에 `roleid`가 있다면, 요청에 `roleid`를 넣었을 때 서버가 그 값도 저장하지 않을까?
+
+```json
+{
+  "email": "access@a.com",
+  "roleid": 2
+}
+```
+
+실제로 `roleid`가 `2`로 바뀌고 `/admin`이 열린다. 서버는 저장된 역할을 제대로 확인했다. 문제는 그 역할을 이메일 변경 기능으로 바꿀 수 있었다는 데 있다.
 
 ---
 
-## 대응 방안
+## 누구인지는 알고 있었다
 
-- **난독화에 의존하지 않는다.** 경로를 숨기거나 식별자를 예측 불가능하게 만드는 것은 접근 제어가 아니다. 그것들은 정보 노출 한 건으로 무력화된다.
-- **기본적으로 거부한다(deny by default).** 공개할 의도가 명확한 리소스가 아니라면 접근을 기본 차단하고, 허용을 명시적으로 선언한다.
-- **단일 통합 메커니즘을 쓴다.** 접근 제어를 기능마다 제각각 구현하지 말고 애플리케이션 전역의 단일 메커니즘으로 강제한다. 프런트엔드 경로 필터가 아니라 기능을 실제 수행하는 지점에서 검사한다.
-- **코드 레벨에서 강제한다.** 각 리소스가 허용하는 접근을 개발자가 반드시 선언하도록 하고, 선언이 없으면 거부되게 한다.
-- **철저히 감사·테스트한다.** 접근 제어가 설계대로 동작하는지 낮은 권한 계정으로 교차 검증한다. 특히 다단계 프로세스는 모든 단계를 개별적으로 확인한다.
+역할이 필요 없는 기능에서도 같은 일이 생긴다. 로그인하면 내 계정 페이지는 `/my-account?id=wiener`로 열린다.
 
-핵심은 두 가지다. 첫째, **권한은 서버 세션에만 두고 요청에 실린 어떤 값도 근거로 삼지 않는다.** 쿠키·파라미터·헤더·`Referer`는 모두 클라이언트가 통제하는 입력이다.  
-둘째, **검증은 조건이 아니라 행위에 건다.** 메서드·경로 형태·단계 순서 같은 조건에 검증을 걸면, 공격자는 값을 맞출 필요 없이 조건 밖으로 벗어나기만 하면 된다.
+[여기서 `id`를 `carlos`로 바꾸면](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter/) 세션 쿠키는 그대로인데 `carlos`의 API Key가 나온다. 서버는 세션 쿠키로 이 요청이 `wiener`의 것임을 알 수 있었다. 그런데 어떤 계정을 보여 줄지는 `id`로 정했고, 두 값이 같은 사람인지는 비교하지 않았다.
+
+`id`가 짐작할 수 없는 값이면 막을 수 있을까? [GUID를 쓰는 문제](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-unpredictable-user-ids/)에서는 값을 맞힐 수 없지만, `carlos`가 쓴 블로그 글의 작성자 링크에 그의 GUID가 들어 있다.
+
+```html
+<a href="/blogs?userId=1c7e9576-441a-4a38-b09b-2704c729f1dd">carlos</a>
+```
+
+[채팅 기록을 내려받는 문제](/write-up/portswigger/access-control/write-up-portswigger---insecure-direct-object-references/)는 파일 이름이 `2.txt`다. `1.txt`를 요청하면 다른 사람의 대화가 나오고, 그 안에 비밀번호가 있다.
+
+다른 사용자의 정보를 보는 데서 끝나지 않는 경우도 있다. [비밀번호 변경 폼에 현재 비밀번호가 채워져 있는 문제](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-password-disclosure/)에서는 화면에 점으로 표시되지만 HTML에는 `value='…'`로 들어 있다. `id`를 `administrator`로 바꾸면 관리자의 비밀번호가 나오고, 그대로 관리자로 로그인할 수 있다.
 
 ---
 
-## 실습
+## 302로 막았는데 데이터는 나갔다
 
-PortSwigger Web Security Academy의 Access Control 랩을 유형별로 풀어 정리했다.  
-각 랩의 상세 풀이는 Write-up으로 별도 정리했으며, 아래는 유형별 개요다.
+지금까지의 문제는 서버가 권한을 확인하지 않았다. 그런데 [이 문제](/write-up/portswigger/access-control/write-up-portswigger---user-id-controlled-by-request-parameter-with-data-leakage-in-redirect/)에서는 `id`를 `carlos`로 바꾸자 로그인 페이지로 돌아간다. 화면만 보면 제대로 막은 것이다.
 
-| 유형 | 대표 Lab | 난이도 |
-| --- | --- | --- |
-| 미보호 기능 | Unprotected admin functionality / with unpredictable URL | APPRENTICE |
-| 파라미터 기반 | User role controlled by request parameter / modified in profile | APPRENTICE |
-| 수평 상승·IDOR | User ID controlled by request parameter (기본 / GUID / redirect / password / IDOR) | APPRENTICE |
-| 플랫폼 오구성 | URL-based / Method-based access control circumvented | PRACTITIONER |
-| 다단계 | Multi-step process with no access control on one step | PRACTITIONER |
-| Referer 기반 | Referer-based access control | PRACTITIONER |
+프록시에서 응답을 확인하면 다르다.
 
-전체 풀이는 [Access Control Write-up 아카이브](/write-up/portswigger/access-control/)에서 확인할 수 있다.
+```http
+HTTP/2 302 Found
+Location: /login
+Content-Length: 3749
+```
+
+다른 페이지로 보내는 응답인데 본문이 3,749바이트나 된다. 본문에는 `carlos`의 계정 페이지가 그대로 있다.
+
+```html
+<p>Your username is: carlos</p>
+<div>Your API Key is: lvPhkxPDILikqbnwzeDfbFeQaO3y0jKZ</div>
+```
+
+브라우저는 302를 받으면 본문을 보여 주지 않고 바로 이동한다. 그래서 브라우저만 보면 서버가 데이터를 보냈다는 사실을 알 수 없다. 이 서버는 접근하면 안 되는 요청이라는 것까지 판단했지만, 그때는 이미 페이지를 만든 뒤였다.
+
+---
+
+## 검사는 있는데 지나간 요청
+
+남은 네 문제는 모두 관리자 기능에 검사가 있다. 일반 계정으로 평범하게 요청하면 거부된다. 어떤 요청이 검사를 지나갔는지 나란히 놓으면 다음과 같다.
+
+| 서버가 검사한 것 | 지나간 요청 |
+| --- | --- |
+| [앞단 프록시가 본 주소](/write-up/portswigger/access-control/write-up-portswigger---url-based-access-control-can-be-circumvented/) | 주소는 `/`, 헤더에 `X-Original-URL: /admin` |
+| [`POST` 요청](/write-up/portswigger/access-control/write-up-portswigger---method-based-access-control-can-be-circumvented/) | 같은 내용의 `OPTIONS` 요청 |
+| [역할을 바꾸는 첫 요청](/write-up/portswigger/access-control/write-up-portswigger---multi-step-process-with-no-access-control-on-one-step/) | `confirmed=true`를 붙인 확인 요청 |
+| [`Referer`가 `/admin`인지](/write-up/portswigger/access-control/write-up-portswigger---referer-based-access-control/) | `Referer`를 `/admin`으로 적은 일반 계정의 요청 |
+
+첫 번째 문제에서는 앞에 있는 프록시가 `/admin`으로 가는 요청을 막는다. 그런데 뒤에 있는 애플리케이션은 `X-Original-URL` 헤더가 있으면 그 주소로 요청을 처리한다. 프록시는 `/`를 확인하고 통과시켰고, 애플리케이션은 `/admin`을 실행했다.
+
+```http
+GET /?username=carlos HTTP/2
+X-Original-URL: /admin/delete
+```
+
+두 번째와 세 번째 문제는 역할을 바꾸는 같은 기능에 요청하는 방법이 여러 개 있고, 그중 하나에만 검사가 있다. 확인 단계의 요청은 앞 단계를 거쳐야만 보낼 수 있을 것 같지만, 서버에서는 각각 독립된 요청이다. 앞 단계 없이 다음 요청만 보내도 `wiener`가 관리자가 된다.
+
+```http
+POST /admin-roles HTTP/2
+Cookie: session=<wiener의 세션>
+
+action=upgrade&confirmed=true&username=wiener
+```
+
+[CSRF 문제](/lab/portswigger-csrf/)에서 `POST`일 때만 토큰을 검증하던 것과 같은 구조다.
+
+마지막 문제는 `/admin` 페이지에서 온 요청인지 `Referer`로 확인한다. `/admin`은 관리자만 열 수 있으니 거기서 온 요청도 관리자의 것이라고 본 것이다. 하지만 `Referer`도 요청에 적어 보내는 값이라, 프록시에서 `/admin`이라고 적으면 통과한다.
+
+---
+
+## 같은 요청을 세션만 바꿔 보낸다
+
+앞의 문제들은 화면만 봐서는 찾기 어렵다. 메뉴는 보이지 않고, 로그인 페이지로 돌아가고, 일반 계정으로는 거부되는 화면이 나온다.
+
+그래서 나는 권한을 진단할 때 계정을 두 개 이상 준비하고, 한 계정으로 보낸 요청을 다른 계정의 세션으로 바꿔 그대로 다시 보내는 것이 가장 확실하다고 생각한다. 숨은 주소를 추측하는 것보다 실제로 있는 기능을 빠짐없이 확인할 수 있기 때문이다.
+
+관리자 계정으로 기능을 하나씩 사용해 요청을 모아 두었다면, 요청마다 다음과 같이 하나씩만 바꿔 본다.
+
+| 바꿔 볼 것 | 확인할 것 |
+| --- | --- |
+| 세션 쿠키를 지운다 | 로그인하지 않아도 처리되는지 |
+| 일반 계정의 세션을 넣는다 | 역할을 확인하는지 |
+| 같은 역할의 다른 계정 세션을 넣는다 | 데이터의 주인을 확인하는지 |
+| 메서드를 바꾼다 | 다른 메서드에도 검사가 있는지 |
+| 여러 단계 중 마지막 요청만 보낸다 | 단계마다 검사가 있는지 |
+| 응답에만 있던 필드를 요청에 넣는다 | 바꾸면 안 되는 값까지 저장하는지 |
+
+결과를 볼 때는 상태 코드와 함께 응답 본문의 길이도 비교한다. 302나 403이어도 본문에 데이터가 있을 수 있고, 200이어도 내용은 오류 메시지일 수 있다.  
+이 확인은 성공하면 실제로 계정이 삭제되거나 권한이 바뀐다. 삭제나 역할 변경은 진단용으로 받은 계정만 대상으로 해야 한다.
+
+관리자 계정을 받지 못했다면 `robots.txt`와 스크립트에서 주소를 찾는 일부터 시작하게 된다. 찾은 주소마다 위의 표를 똑같이 적용하면 된다.
 
 ---
 
 ## 마치며
 
-이 글에서는 Access Control의 세 축과 수직·수평·컨텍스트 분류, 미보호 기능·파라미터 기반·플랫폼 오구성·IDOR·다단계·Referer 등 유형별 우회 경로, 진단과 대응 방법을 정리했다.
+처음의 질문으로 돌아가면, 서버가 관리자라고 판단할 때 본 것은 주소, `Admin` 쿠키, `Referer`처럼 요청을 보내는 사람이 정할 수 있는 값이었다.  
+다른 사용자의 데이터를 보여 줄 때도 `id`와 파일 이름을 보았고, 검사가 있을 때는 검사하지 않는 메서드와 단계가 남아 있었다.
 
-Access Control은 화려한 익스플로잇의 취약점이 아니다. 서버가 요청마다 물어야 할 "이 사용자가 이 행위를 할 권한이 있는가"라는 질문을 빠뜨린 자리에서 생긴다. 그래서 방어의 방향도 하나로 모인다. 권한을 **위조할 수 없는 서버 세션**에만 두고, 모든 접근면에서 그 권한을 **행위 실행 직전에** 확인하는 것이다.
-
-랩들을 관통하는 교훈은 검증의 유무보다 검증이 걸리는 위치가 중요하다는 점이다. 경로를 숨겨도, 식별자를 어렵게 만들어도, 프런트엔드에서 걸러도, 앞 단계에만 검사를 두어도 — 검증이 실제 행위에 도달하지 못하는 한 우회는 방식만 바꿔 반복된다.  
-이 글이 Access Control을 학습하거나 진단을 준비하는 과정에서 하나의 참고 자료로 활용되기를 바란다.
+대부분의 문제에서 서버는 세션 쿠키로 누가 요청했는지 알 수 있었다. 빠진 것은 그 사람이 이 일을 해도 되는지를 비교하는 과정이었다.  
+그래서 권한은 세션에 연결된 사용자를 기준으로, 데이터를 꺼내거나 바꾸는 코드 바로 앞에서 확인해야 한다고 생각한다. 그 자리에 있으면 주소나 메서드, 단계를 바꿔도 같은 검사를 거치게 된다.
 
 ---
 
 > 참고자료  
 > https://portswigger.net/web-security/access-control  
-> https://owasp.org/Top10/A01_2021-Broken_Access_Control/  
-> https://cwe.mitre.org/data/definitions/639.html
+> https://portswigger.net/web-security/access-control/idor  
+> https://owasp.org/Top10/A01_2021-Broken_Access_Control/
