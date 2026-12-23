@@ -53,7 +53,7 @@ CSP의 `script-src`에 Nonce가 설정되어 있을 때 이를 우회해 XSS 스
 
 보안 강화를 위해 표준 권고대로 Response Header에서 CSP를 설정하고 매번 새로운 nonce를 발급한다면, 공격자가 nonce 값을 알아내는 것은 정말 불가능할까? 
 
-관련 정보를 찾아보던 중 [2023-0CTF-newdiary](https://github.com/sajjadium/ctf-archives/tree/main/ctfs/0CTF/2023/web/newdiary) 하는 매번 갱신되는 Nonce 값을 유출하여 XSS를 성공시키는 CTF 문제를 발견했다. 이 문제의 풀이를 이해하려면 먼저 CSS Injection 기법을 이해할 필요가 있다.  
+관련 정보를 찾아보던 중 [2023-0CTF-newdiary](https://github.com/sajjadium/ctf-archives/tree/main/ctfs/0CTF/2023/web/newdiary)라는, 매번 갱신되는 Nonce 값을 유출하여 XSS를 성공시키는 CTF 문제를 발견했다. 이 문제의 풀이를 이해하려면 먼저 CSS Injection 기법을 이해할 필요가 있다.  
 
 CSS에서는 선택자(selector) 문법을 제공한다.  
 - 예: `[attr=value]` 문법은 특정 속성 값이 정확히 일치하는 태그를 선택한다.  
