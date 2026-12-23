@@ -1,8 +1,8 @@
 +++
 date = '2026-10-08T20:30:00+09:00'
 draft = false
-title = '[Lab] PortSwigger - File Upload 토픽 정리 및 실습'
-summary = "파일 업로드의 검증·저장·실행 과정과 Content-Type, 저장 경로, 확장자, 서버 설정, 파일 내용, 검증 시점에서 발생하는 취약점을 7개 실습으로 정리한 자료"
+title = '[Lab] PortSwigger File Upload - 업로드 검증부터 실행까지의 우회 분석'
+summary = "PortSwigger File Upload 7문제에서 업로드 검사를 통과한 파일과 실제로 실행된 파일을 비교하고, 같은 코드가 이름과 폴더에 따라 다르게 처리되는 이유를 정리"
 toc = true
 tags = ["File Upload", "Web Shell", "Path Traversal", "Race Condition", "PortSwigger"]
 +++
@@ -11,189 +11,146 @@ tags = ["File Upload", "Web Shell", "Path Traversal", "Race Condition", "PortSwi
 
 ## 들어가며
 
-프로필 사진을 바꾸면 브라우저는 이미지 파일을 서버로 보내고, 서버는 저장한 이미지의 주소를 돌려준다. 이후 그 주소로 다시 요청하면 업로드한 사진이 보인다. 이번 실습도 이 익숙한 기능에서 시작한다.
+프로필 사진을 올리는 기능에 사진 대신 `<?php phpinfo(); ?>`를 적은 PHP 파일을 올린다. [이 문제](/write-up/portswigger/file-upload/web-shell-upload-via-path-traversal/)에서는 아무 제한 없이 올라가는데, 파일의 주소를 열면 코드가 글자로 나온다.
 
-그렇다면 이미지 대신 PHP 코드를 보냈을 때는 어떻게 될까? 파일을 거부할 수도 있고, 저장한 내용을 그대로 보여 줄 수도 있다. PHP가 실행되어 결과가 돌아오는 경우도 있다. 같은 업로드 기능이지만 **어떤 파일을 받아들이고, 어디에 저장하며, 저장한 파일을 어떻게 처리하는지**에 따라 결과가 달라지는 것이다.
+![avatars 폴더에서 PHP 코드가 글자로 표시된 화면](images/php-source-in-avatars.png)
 
-이 글에서는 PortSwigger의 File Upload 랩 7개를 통해 그 차이가 생기는 지점을 정리한다. 각 요청과 응답을 따라가는 상세 풀이는 별도의 Write-up으로 연결한다.
+*그림 1. `/files/avatars/`에 저장된 파일을 연 화면*
 
----
+내용은 그대로 두고 파일 이름만 `..%2ffake-image.php`로 고쳐서 다시 올리면, 이번에는 PHP가 실행된다.
 
-## File Upload 취약점이란?
+![files 폴더에서 phpinfo 결과가 표시된 화면](images/php-execution-in-files.png)
 
-File Upload 취약점은 사용자가 보낸 파일의 이름·내용·크기·저장 위치 등을 충분히 제한하지 못해 의도하지 않은 파일 처리가 가능해지는 문제다. 이미지 기능으로 서버 코드를 실행하거나, 업로드 경로를 벗어나 파일을 저장하는 경우가 여기에 해당한다.
+*그림 2. `/files/`에 저장된 같은 파일을 연 화면*
 
-이번 랩의 목표는 PHP 파일을 업로드한 뒤 `/home/carlos/secret`의 내용을 읽는 것이다. 이를 위해서는 다음 조건이 이어져야 한다.
-
-| 단계 | 필요한 조건 | 확인할 결과 |
-| --- | --- | --- |
-| 업로드 | 실행할 코드가 검증을 통과하거나 검증 전에 저장됨 | 업로드 응답과 저장된 이름 |
-| 접근 | 저장한 파일을 요청할 경로를 알 수 있음 | 계정 페이지의 이미지 URL과 GET 응답 |
-| 실행 | 해당 경로의 파일이 PHP 처리기로 전달됨 | 코드가 생성한 출력 |
-| 파일 읽기 | 실행 프로세스에 대상 파일을 읽을 권한이 있음 | 랩에서 지정한 파일의 내용 |
-
-어느 단계에서 막혔는지 확인하면 다음 시도도 좁혀진다. 업로드 자체가 거부되면 검증 조건을 살펴보고, PHP 코드가 텍스트로 반환되면 저장 경로의 실행 설정을 살펴보는 식이다.
+> 올린 파일이 실행될지는 무엇이 정할까?
 
 ---
 
-## 업로드 요청에서 서버가 받는 것
+## 올라간 것과 실행된 것
 
-랩의 아바타 업로드는 `multipart/form-data` 요청을 사용한다. 요청 전체의 `Content-Type`은 본문이 여러 부분으로 나뉜다는 것을 나타내고, 파일 부분에는 별도의 이름과 타입이 들어 있다.
+파일 업로드 문제라고 하면 검사를 통과하는 PHP 파일을 만드는 것부터 떠올리게 된다. [File Upload 문제 7개](/write-up/portswigger/file-upload/)에서 서버가 한 검사와 이를 통과한 파일은 다음과 같다.
 
-파일 부분을 보면 다음과 같다.
+| 서버가 확인한 것 | 통과한 파일 |
+| --- | --- |
+| [없음](/write-up/portswigger/file-upload/remote-code-execution-via-web-shell-upload/) | `shell.php` |
+| [`Content-Type`](/write-up/portswigger/file-upload/web-shell-upload-via-content-type-restriction-bypass/) | `image/png`라고 적은 `.php` |
+| [없음, 대신 폴더의 실행을 끔](/write-up/portswigger/file-upload/web-shell-upload-via-path-traversal/) | 상위 폴더에 저장한 `.php` |
+| [`.php` 확장자인지](/write-up/portswigger/file-upload/web-shell-upload-via-extension-blacklist-bypass/) | `.htaccess`와 `.file` |
+| [`.jpg`나 `.png`로 끝나는지](/write-up/portswigger/file-upload/web-shell-upload-via-obfuscated-file-extension/) | `fake-image.php%00.png` |
+| [이미지 파일의 내용인지](/write-up/portswigger/file-upload/remote-code-execution-via-polyglot-web-shell-upload/) | PNG의 앞 8바이트를 붙인 `.php` |
+| [저장한 뒤에 확장자를 확인](/write-up/portswigger/file-upload/web-shell-upload-via-race-condition/) | 지워지기 전에 요청한 `.php` |
+
+두 번째 문제의 `Content-Type`은 브라우저가 파일과 함께 적어 보내는 값이다. PHP 파일을 올리면서 `image/png`라고 적으면 그대로 통과한다.
+
+하지만 도입에서 본 것처럼, 올라갔다고 해서 실행되는 것은 아니었다. 표의 네 번째 문제에서도 `.php5`와 `.php7`로 이름을 바꾸면 업로드는 되지만 코드는 실행되지 않는다. 통과한 파일 중 어떤 것이 실행되는지는 따로 확인해야 한다.
+
+---
+
+## 같은 코드를 이름만 바꿔 열어 보면
+
+`<?php echo 7*6; ?>`라는 같은 코드를 여러 이름으로 저장하고 브라우저로 열었다. 실행되면 `42`가, 실행되지 않으면 코드가 그대로 나온다.
+
+| 저장한 파일 | 응답 |
+| --- | --- |
+| `a.php` | **`42`** |
+| `a.png` | 코드 그대로 |
+| `a.php5` | 코드 그대로 |
+| `a.php.png` | 코드 그대로 |
+| PNG 8바이트를 붙인 `sig.png` | 코드 그대로 |
+| PNG 8바이트를 붙인 `sig.php` | **PNG 8바이트와 `42`** |
+| PHP를 끈 폴더의 `a.php` | 코드 그대로 |
+| `.file`을 PHP로 지정한 폴더의 `a.file` | **`42`** |
+
+*PHP 8.3과 Apache 2.4.72에서 확인한 결과*
+
+내용이 모두 같은데 결과는 이름과 폴더에 따라 갈렸다. 웹 서버는 요청받은 파일의 확장자와 그 폴더에 적용된 설정을 보고, PHP에 넘길지 그대로 보낼지를 정한다. 파일의 내용이 이미지인지는 이 결정에 쓰이지 않는다.
+
+여기서는 마지막이 `.php`인 파일만 PHP로 넘기도록 설정되어 있어 `a.php.png`가 실행되지 않았다. 설정이 다른 서버에서는 결과도 달라질 수 있다.
+
+---
+
+## 폴더를 옮기거나 설정을 올리거나
+
+그림 1의 폴더는 표에서 PHP를 끈 폴더에 해당한다. 그렇다면 실행이 꺼지지 않은 폴더에 저장하면 된다.
+
+파일 이름을 `../../image/blog/posts/fake-image.php`로 바꿔 올리면 응답에도 그 경로가 나온다. 하지만 막상 열어 보면 파일이 없다. 원래의 `/files/avatars/fake-image.php`를 열어야 방금 올린 내용이 나온다. 응답에 적힌 경로와 달리, 실제로는 이름에서 `../`가 지워진 채 저장된 것이다.
+
+그래서 `/`를 인코딩한 `..%2ffake-image.php`를 올린다. 이름을 검사할 때는 `/`가 보이지 않고, 저장할 때는 디코딩되어 상위 폴더로 올라간다. [Path Traversal](/lab/portswigger-path-traversal/)에서 검사한 뒤에 값이 바뀌던 것과 같은 구조다.
+
+[네 번째 문제](/write-up/portswigger/file-upload/web-shell-upload-via-extension-blacklist-bypass/)는 `.php`로 끝나는 파일을 거부한다. 다른 확장자는 올라가지만 실행되지 않는다. 그러면 실행되는 확장자를 직접 정할 수는 없을까?
+
+Apache는 폴더마다 `.htaccess`라는 파일로 설정을 바꿀 수 있다. 사진 대신 다음 내용의 `.htaccess`를 올리면 그 폴더에서는 `.file`도 PHP로 실행된다.
 
 ```text
-Content-Disposition: form-data; name="avatar"; filename="fake-image.php"
-Content-Type: image/png
-
-<?php phpinfo(); ?>
-```
-
-여기서 `avatar`는 폼 필드 이름, `fake-image.php`는 전송한 파일 이름이다. `image/png`는 클라이언트가 지정한 타입이며 그 아래가 실제 파일 내용이다. Burp Repeater에서는 세 값을 각각 바꿀 수 있다.
-
-| 입력 | 랩에서 바꾼 값 | 살펴볼 처리 |
-| --- | --- | --- |
-| 파일 이름 | `.php`, `.file`, `.php%00.png` | 확장자 검사와 최종 저장 이름 |
-| 파일 부분의 타입 | `image/png` | 클라이언트가 선언한 MIME 타입에 대한 의존 |
-| 파일 내용 | PHP 코드, 이미지 시그니처와 PHP 코드 | 파일 내용 검사와 이후 실행 |
-| 파일 이름의 경로 | `..%2ffake-image.php` | 저장 디렉터리 결정과 디코딩 |
-
-이번 실습에서 반복되는 문제는 **검증할 때 사용한 정보와 파일을 저장·실행할 때 사용한 정보가 어긋난다**는 점이다. 타입을 보고 이미지로 받아들인 파일이 `.php`라는 이름으로 저장되고, 이후 요청에서는 PHP 처리기로 넘어가는 흐름이 대표적이다.
-
----
-
-## 취약점 유형과 우회
-
-### 1. 검증 없이 저장되는 파일
-
-[Remote code execution via web shell upload](/write-up/portswigger/file-upload/remote-code-execution-via-web-shell-upload/)에서는 파일 내용을 `image`라는 텍스트로 보내도 업로드가 됐다. 이후 파일 이름을 `phpinfo.php`, 내용을 `<?php phpinfo(); ?>`로 변경하자 `/files/avatars/phpinfo.php`에서 PHP 정보 페이지가 반환됐다.
-
-이 결과로 파일 저장과 PHP 실행이 모두 가능함을 확인했다. 다음에는 랩의 대상 파일을 읽는 코드를 업로드해 내용을 확인할 수 있다. 실행되는 코드는 웹 애플리케이션 프로세스의 권한을 따르므로, 읽을 수 있는 파일의 범위도 그 권한에 의해 결정된다.
-
-### 2. 파일 부분의 Content-Type 신뢰
-
-[Web shell upload via Content-Type restriction bypass](/write-up/portswigger/file-upload/web-shell-upload-via-content-type-restriction-bypass/)에서는 이미지 타입만 허용한다고 안내한다. 하지만 원래 업로드 요청의 `Content-Type: image/png`를 유지하면서 파일 이름과 본문만 PHP로 바꾸면 업로드와 실행이 가능했다.
-
-검증 코드가 받은 타입은 여전히 `image/png`다. 이 값과 실제 파일 내용이 일치하는지 확인하지 않으면, 공격자가 직접 붙인 설명을 근거로 파일을 허용하게 된다. [공식 풀이](https://portswigger.net/web-security/file-upload/lab-file-upload-web-shell-upload-via-content-type-restriction-bypass)에서도 파일 부분의 MIME 타입을 바꾸는 방식으로 같은 조건을 확인한다.
-
-### 3. 실행 제한이 다른 디렉터리로 이동
-
-[Web shell upload via path traversal](/write-up/portswigger/file-upload/web-shell-upload-via-path-traversal/)에서는 PHP 파일 업로드까지는 가능했지만 `/files/avatars/`에서 요청하면 코드가 그대로 보였다.
-
-![avatars 디렉터리에서 텍스트로 반환된 PHP 코드](images/php-source-in-avatars.png)
-
-파일 내용을 바꿀 필요는 없었다. 이름에 경로를 넣어 실행 설정이 다른 위치에 저장할 수 있는지가 다음 확인 대상이다. 일반적인 `../`를 넣었을 때는 기존 아바타 경로에 파일이 남았고, 슬래시를 인코딩한 `..%2ffake-image.php`로 보내자 `/files/fake-image.php`에서 PHP가 실행됐다.
-
-![상위 files 디렉터리에서 실행된 phpinfo](images/php-execution-in-files.png)
-
-두 화면의 차이는 같은 코드가 어느 디렉터리에 저장되었는지다. 업로드 시 파일명에 포함된 경로를 제한하는 처리와 이후 디코딩이 일관되지 않아 저장 위치가 달라졌고, 그 위치의 실행 설정이 적용됐다. 경로가 해석되는 과정은 [Path Traversal Lab](/lab/portswigger-path-traversal/)과도 연결된다.
-
-### 4. 설정 파일로 확장자 처리 변경
-
-`.php`를 거부하는데 다른 확장자는 허용한다면, 허용된 확장자를 서버가 어떻게 처리하는지 확인하게 된다. [Web shell upload via extension blacklist bypass](/write-up/portswigger/file-upload/web-shell-upload-via-extension-blacklist-bypass/)에서는 `.php5`와 `.php7` 업로드가 가능했지만 PHP는 실행되지 않았다.
-
-이 랩에서는 `.htaccess`도 업로드할 수 있었다. 다음 내용을 저장한 뒤 PHP 코드를 `.file` 확장자로 올리자 실행 결과가 반환됐다.
-
-```apache
 AddType application/x-httpd-php .file
 ```
 
-업로드한 설정이 해당 디렉터리의 `.file`을 PHP로 처리하도록 연결한 것이다. 이 흐름에는 Apache가 해당 `.htaccess`의 지시문을 허용하고, 지정한 타입을 처리할 PHP 모듈이 연결되어 있다는 조건이 필요하다. 디렉터리별 설정 허용 범위는 Apache의 [AllowOverride 문서](https://httpd.apache.org/docs/2.4/mod/core.html#allowoverride)에서 확인할 수 있다.
+금지한 확장자 목록에는 `.htaccess`가 없었다. 이 방법은 서버가 `.htaccess`를 읽도록 설정되어 있을 때만 통하며, Apache의 [기본값](https://httpd.apache.org/docs/2.4/mod/core.html#allowoverride)은 읽지 않는 것이다.
 
-즉 실행 파일의 확장자를 제한하더라도, **확장자의 의미를 바꾸는 설정 파일을 업로드할 수 있으면** 같은 위치에 저장한 다른 파일의 처리 방식까지 바뀐다.
+---
 
-### 5. 검증한 확장자와 저장된 확장자의 차이
+## 검사한 이름과 저장된 이름
 
-[Web shell upload via obfuscated file extension](/write-up/portswigger/file-upload/web-shell-upload-via-obfuscated-file-extension/)에서는 `.php` 요청에 JPG와 PNG만 허용한다는 응답이 돌아왔다. 파일 이름을 `fake-image.php%00.png`로 바꾸면 업로드가 되었고, 이후 `fake-image.php`로 요청했을 때 PHP 실행 결과를 확인했다.
+[다섯 번째 문제](/write-up/portswigger/file-upload/web-shell-upload-via-obfuscated-file-extension/)는 `.jpg`와 `.png`만 허용한다. `fake-image.php%00.png`를 올리면 검사는 통과하고, 열리는 주소는 `/files/avatars/fake-image.php`다. 검사할 때의 확장자는 `.png`였지만 저장된 파일의 확장자는 `.php`가 되었다.
 
-| 확인 시점 | 이름 |
-| --- | --- |
-| 업로드 요청 | `fake-image.php%00.png` |
-| 이후 접근한 파일 | `fake-image.php` |
-
-허용 확장자가 붙은 입력과 최종적으로 접근하는 파일명이 달라진 것이다. `%00` 처리와 파일명 잘림은 서버 구현에 따라 달라지므로, 진단에서는 업로드 응답에 표시된 이름과 실제 조회 경로를 함께 비교해야 한다. [공식 풀이](https://portswigger.net/web-security/file-upload/lab-file-upload-web-shell-upload-via-obfuscated-file-extension)도 이 이름의 변화를 우회가 성립한 단서로 사용한다.
-
-### 6. 이미지 내용 검사와 PHP 실행의 결합
-
-[Remote code execution via polyglot web shell upload](/write-up/portswigger/file-upload/remote-code-execution-via-polyglot-web-shell-upload/)에서는 이름과 `Content-Type`을 이미지처럼 지정해도 본문이 단순 텍스트이면 거부됐다. 앞의 MIME 타입 랩보다 파일 내용을 더 살펴보는 것이다.
-
-풀이에서는 PHP 코드 앞에 PNG 시그니처 `89 50 4E 47 0D 0A 1A 0A`를 넣었고, 그 파일을 `.php`로 업로드해 실행 결과를 확인했다. 이때 드러나는 문제는 내용 검사를 통과한 파일이 그대로 PHP 실행 경로에 도달한다는 점이다.
-
-같은 주제를 다루는 [공식 풀이](https://portswigger.net/web-security/file-upload/lab-file-upload-remote-code-execution-via-polyglot-web-shell-upload)는 정상 JPEG의 메타데이터에 PHP 코드를 넣는 방법을 사용한다. 하나의 파일이 이미지로 처리될 수 있는 구조를 유지하면서 PHP 코드도 담는 방식이다. 이미지 시그니처 확인, 이미지 전체 디코딩, 이미지 재생성은 서로 다른 처리이므로 어떤 단계까지 수행하는지에 따라 남는 내용도 달라진다.
-
-### 7. 검증이 끝나기 전에 공개되는 파일
-
-앞의 랩들이 검증 조건을 바꾸는 문제였다면, [Web shell upload via race condition](/write-up/portswigger/file-upload/web-shell-upload-via-race-condition/)은 처리 순서에서 문제가 생긴다. 주어진 코드는 먼저 파일을 아바타 디렉터리로 옮긴 후 바이러스와 확장자를 확인하고, 검사에 실패하면 삭제한다.
+[여섯 번째 문제](/write-up/portswigger/file-upload/remote-code-execution-via-polyglot-web-shell-upload/)는 이름 대신 내용을 검사한다. 확장자가 `.png`여도 내용이 글자뿐이면 거부한다. 그런데 PNG 파일의 맨 앞에 있는 8바이트를 코드 앞에 붙이고 이름을 `.php`로 바꾸면 통과한다.
 
 ```text
-업로드 요청: 파일 저장 ───── 검사 진행 ───── 검사 실패 → 파일 삭제
-조회 요청:                  GET 요청
-                              ↓
-                         저장된 PHP 실행
+89 50 4E 47 0D 0A 1A 0A
+<?php phpinfo(); ?>
 ```
 
-파일이 저장된 시점부터 삭제되는 시점까지는 URL로 접근할 수 있다. 풀이에서도 업로드와 조회 요청을 준비한 뒤 빠르게 이어 보내자, 파일이 삭제되기 전에 실행되어 대상 파일의 내용이 반환됐다.
-
-따라서 업로드 요청의 최종 응답이 거부여도 중간 상태에서 파일이 노출될 수 있다. 검증이 끝나기 전 파일을 외부에서 요청할 수 있는지가 이 랩의 핵심이다.
-
----
-
-## 진단 방법
-
-진단에서는 업로드 요청과 파일 조회 요청을 한 쌍으로 확보한다. 이후 한 번에 조건 하나씩 바꾸며 어느 처리 단계의 결과가 달라졌는지 확인한다.
-
-1. **정상 저장 흐름을 확인한다.** 파일 이름이 유지되는지, 서버가 새 이름을 부여하는지, 계정 페이지에서 어떤 URL로 파일을 조회하는지 기록한다.
-2. **입력별 검증을 나눈다.** 파일 이름·파일 부분의 MIME 타입·본문을 각각 바꿔 거부 조건을 좁힌다.
-3. **저장과 실행 결과를 연결한다.** 저장한 URL에서 원문이 반환되는지, 코드가 생성한 결과가 반환되는지 확인한다.
-4. **검증 후 변화를 확인한다.** 인코딩된 이름이 어떻게 저장되는지, 이미지가 재생성되는지, 디렉터리가 바뀌는지 비교한다.
-5. **공개 시점을 확인한다.** 파일 검사와 삭제가 있다면, 검사 중인 파일의 조회 가능성까지 살펴본다.
-
-오류 메시지는 다음 시도를 고르는 단서다. 확장자 오류가 내용 오류로 바뀌면 첫 번째 검증을 넘어 다른 검사에 도달했을 가능성이 있다. 최종 판단은 저장된 이름·조회 경로·응답 본문을 묶어서 내린다.
+[공식 풀이](https://portswigger.net/web-security/file-upload/lab-file-upload-remote-code-execution-via-polyglot-web-shell-upload)에서는 정상적인 이미지의 메타데이터에 PHP 코드를 넣는다. 이 서버에서는 앞의 8바이트만으로도 충분했다.  
+PHP는 `<?php` 앞에 있는 내용을 그대로 출력하고 코드를 실행한다. 앞의 표에서 `sig.php`가 PNG 8바이트와 `42`를 함께 내보낸 것도 이 때문이다.
 
 ---
 
-## 대응 방안
+## 지우기 전에 실행된 파일
 
-이번 랩에서 확인한 결함에 맞춰 대응도 검증·저장·공개·실행 단계에 나누어 적용한다.
+[마지막 문제](/write-up/portswigger/file-upload/web-shell-upload-via-race-condition/)는 확장자를 제대로 확인하고, 허용하지 않는 파일은 삭제한다. 올리면 오류가 나오고 파일도 남지 않는다. 그런데 코드를 보면 순서가 이상하다.
 
-- **필요한 파일 형식만 허용한다.** 확장자, 서버가 판별한 타입, 실제 파일 구조를 함께 검사하고 클라이언트의 MIME 타입을 그대로 신뢰하지 않는다.
-- **저장 이름과 위치는 서버에서 결정한다.** 원본 이름은 표시용 정보로 다루고, 저장 경로에는 서버가 만든 식별자를 사용한다. 파일 충돌과 설정 파일 덮어쓰기도 함께 방지한다.
-- **사용자 파일의 코드 실행을 차단한다.** 업로드 저장소를 웹 애플리케이션의 실행 경로와 분리하고, 그 위치에서 설정 파일로 처리 방식을 변경할 수 없게 한다.
-- **검증한 파일만 공개한다.** 외부에서 접근할 수 없는 임시 저장소에서 검사한 뒤 승인된 파일을 공개한다. 저장 후 검사에 실패하면 지우는 흐름은 중간 노출을 남긴다.
-- **이미지는 필요한 내용으로 재생성한다.** 이미지 디코딩 후 재인코딩하는 과정에서 불필요한 메타데이터를 제거하고, 처리 라이브러리도 최신 상태로 관리한다.
-- **크기와 처리 자원을 제한한다.** 파일 크기뿐 아니라 이미지 해상도, 압축 해제 결과, 처리 시간과 저장 용량도 제한한다.
+```php
+move_uploaded_file($_FILES["avatar"]["tmp_name"], $target_file);
 
-각 단계의 구현 시 고려할 사항은 [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)에 정리되어 있다.
+if (checkViruses($target_file) && checkFileType($target_file)) {
+    ...
+} else {
+    unlink($target_file);
+```
+
+파일을 웹에서 열 수 있는 폴더로 먼저 옮긴 다음에 검사한다. 검사가 끝나 지워질 때까지는 파일이 그 자리에 있으므로, 업로드 요청 바로 뒤에 파일을 요청하면 삭제되기 전에 실행된다.
 
 ---
 
-## 실습
+## 실행되는지만 확인한다
 
-PortSwigger Web Security Academy의 File Upload 랩 7개를 처리 단계별로 정리했다.
+나는 실제 진단에서 업로드 취약점을 찾으면 `phpinfo()`처럼 코드가 실행되는지 알 수 있는 데까지만 확인한다. 코드가 실행된 결과가 응답에 나왔다면 명령을 실행하는 웹 셸을 올리지 않아도 취약점은 설명된다.  
+`phpinfo()` 화면에는 [환경 변수의 비밀키](/write-up/portswigger/information-disclosure/information-disclosure-on-debug-page/)까지 나올 수 있으므로, `42`처럼 계산한 값만 출력하는 코드도 좋은 방법이다. 어느 쪽이든 확인한 파일은 바로 지워야 한다.
 
-| 유형 | Lab | 난이도 |
-| --- | --- | --- |
-| 검증 부재 | [Remote code execution via web shell upload](/write-up/portswigger/file-upload/remote-code-execution-via-web-shell-upload/) | APPRENTICE |
-| MIME 타입 신뢰 | [Web shell upload via Content-Type restriction bypass](/write-up/portswigger/file-upload/web-shell-upload-via-content-type-restriction-bypass/) | APPRENTICE |
-| 저장 경로와 실행 설정 | [Web shell upload via path traversal](/write-up/portswigger/file-upload/web-shell-upload-via-path-traversal/) | PRACTITIONER |
-| 설정 파일 업로드 | [Web shell upload via extension blacklist bypass](/write-up/portswigger/file-upload/web-shell-upload-via-extension-blacklist-bypass/) | PRACTITIONER |
-| 파일명 해석 차이 | [Web shell upload via obfuscated file extension](/write-up/portswigger/file-upload/web-shell-upload-via-obfuscated-file-extension/) | PRACTITIONER |
-| 파일 내용 검사 | [Remote code execution via polyglot web shell upload](/write-up/portswigger/file-upload/remote-code-execution-via-polyglot-web-shell-upload/) | PRACTITIONER |
-| 검증 전 파일 접근 | [Web shell upload via race condition](/write-up/portswigger/file-upload/web-shell-upload-via-race-condition/) | EXPERT |
+| 바꿔 볼 것 | 확인할 것 |
+| --- | --- |
+| 파일 이름의 확장자 | 거부하는지, 새 이름으로 저장하는지 |
+| 파일 부분의 `Content-Type` | 적어 보낸 값을 그대로 쓰는지 |
+| 파일의 앞부분 | 내용을 어디까지 검사하는지 |
+| 파일 이름의 `..%2f` | 다른 폴더에 저장되는지 |
+| 저장된 파일의 주소 | 코드가 나오는지, 실행 결과가 나오는지 |
 
-전체 풀이는 [File Upload Write-up 아카이브](/write-up/portswigger/file-upload/)에서 확인할 수 있다.
+업로드 응답에 적힌 경로나 이름은 실제와 다를 수 있다. 세 번째 문제처럼 저장된 파일을 직접 열어 보아야 어디에 어떤 이름으로 저장되었는지 알 수 있다.
 
 ---
 
 ## 마치며
 
-File Upload 랩은 모두 같은 아바타 기능에서 시작하지만, 다음 시도를 결정하는 단서는 달랐다. PHP가 원문으로 보이면 저장 위치를 살펴보고, 변형 확장자가 실행되지 않으면 그 확장자를 해석하는 설정을 살펴봤다. 검사에 실패한 파일도 잠시 존재한다면 그 시간대가 새로운 접근 경로가 됐다.
+올린 파일이 실행될지는 저장된 이름과 저장된 폴더의 설정이 정했다. 업로드할 때 확인한 `Content-Type`이나 앞의 8바이트는 그 결정에 쓰이지 않았다.  
+그래서 검사를 통과하는 방법은 문제마다 달랐지만, 마지막에는 모두 PHP로 처리되는 이름을 PHP가 켜진 폴더에 두는 것으로 끝났다.
 
-핵심은 **사용자가 보낸 파일이 검증되고, 저장되고, 공개되어 처리되는 전체 과정을 따라가는 것**이다. 업로드 응답과 파일 조회 결과를 함께 보면, 어떤 검증이 작동했고 어느 단계에서 그 판단이 무너졌는지 구분할 수 있다.
+막는 쪽에서는 검사를 늘리기 전에 이 두 가지를 사용자가 정하지 못하게 해야 한다. 서버가 이름과 확장자를 새로 정했다면 일곱 문제의 파일은 모두 이미지로만 열렸을 것이다.  
+여기에 저장 폴더의 실행을 끄고, 검사가 끝나기 전에는 웹에서 열 수 없는 곳에 두면 마지막 문제와 같은 틈도 생기지 않는다.
 
 ---
 
 > 참고자료  
-> https://portswigger.net/web-security/file-upload/  
-> https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html  
+> https://portswigger.net/web-security/file-upload  
 > https://httpd.apache.org/docs/2.4/mod/core.html#allowoverride  
+> https://owasp.org/www-community/vulnerabilities/Unrestricted_File_Upload
